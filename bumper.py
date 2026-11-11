@@ -1,32 +1,35 @@
 """
-Token Bumper generator: two-piece press fit.
+Token Bumper generator: two nested cups with a press fit.
 
 Makes STLs for a printed "bumper" that wraps around the edge of a cardboard
 token. Two parts:
 
-  * CUP: a bottom lip ring, a side wall, and a bore the token drops into.
-  * RING: a flat top ring that presses into the cup's bore above the token,
-          sitting flush with the cup's rim. Its outer edge is the press fit.
+  * OUTER CUP: a bottom lip ring and an outer wall.
+  * INNER CUP: a top lip ring and a skirt wall that presses down inside the
+               outer cup's wall. The skirt bottoms out on the outer cup's floor
+               (a hard stop), leaving the inner cup flush with the outer rim.
 
-Windows in the cup's bottom and through the ring leave both token faces visible.
+The press fit is wall against wall, so it grips over the token's full height.
+Windows through both lips leave both token faces visible.
 
 Usage:
-  uv run bumper.py              # cup + ring for the token below
-  uv run bumper.py --fit-test   # 5 cups + 5 rings at increasing interference
+  uv run bumper.py              # outer + inner cup for the token below
+  uv run bumper.py --fit-test   # 5 outer + 5 inner cups at increasing interference
 
 Cross-section, assembled (not to scale):
 
-         wall  clr    lip                window
-        |<-->|<>|<------->|
-        +----+  +---------+                          <- RING (TOP_LAYERS thick)
-        |    |==|=========|  <- press fit on the ring's outer edge
-        |    |  .......................................
-        |    |  :              token                  :
-        |    |  .......................................
-        +----+------------+                          <- cup bottom (BOTTOM_LAYERS)
+       outer inner clr     lip              window
+       |<-->|<-->|<>|<--------->|
+       +----+---------------------+                    <- inner cup lip (TOP_LAYERS)
+       |    |    |  ........................................
+       |    |    |  :              token                   :
+       |    |    |  ........................................
+       |    +----+                                         <- skirt stops on the floor
+       +--------------------------+                    <- outer cup floor (BOTTOM_LAYERS)
+            ^ press fit: inner skirt's outer face vs. outer cup's bore
 
-The ring is exported upside down (show face on the bed) so its entry edge is at
-the top of the print: no elephant's foot there, and it gets a lead-in chamfer.
+Both cups print lip-down (show face on the bed), so both entry edges are at
+the top of their prints, where they get a lead-in chamfer.
 """
 
 import math
@@ -55,7 +58,7 @@ TOKEN_SHAPE = "round"  # "round" or "rect"
 TOKEN_HEIGHT = 2.0  # cardboard thickness; measure several and use the thickest
 
 # Used when TOKEN_SHAPE == "round"
-TOKEN_DIAMETER = 25.0
+TOKEN_DIAMETER = 16.0
 
 # Used when TOKEN_SHAPE == "rect"
 TOKEN_LENGTH = 30.0  # along X
@@ -73,23 +76,26 @@ FIRST_LAYER_HEIGHT = 0.25
 # ---------------------------------------------------------------------------
 # Bumper design
 # ---------------------------------------------------------------------------
-BOTTOM_LAYERS = 3  # cup: solid layers under the token (includes the first layer)
-TOP_LAYERS = 3  # ring thickness in layers; this is also the press-fit grip height
-WALL_LOOPS = 3  # cup: lines across the side wall (wall = WALL_LOOPS x LINE_WIDTH)
+BOTTOM_LAYERS = 3  # outer cup: floor layers under the token (includes the first layer)
+TOP_LAYERS = 3  # inner cup: lip layers over the token (includes its first layer)
+WALL_LOOPS = 2  # lines across EACH cup's wall; total side = 2 x WALL_LOOPS lines
 
-LIP_WIDTH_MM = 1.5  # how far the cup's bottom lip and the ring reach over the token face
+LIP_WIDTH_MM = 1.5  # how far each lip reaches in over the token face
 SNAP_TO_LINE_WIDTH = True  # nudge the lip so the lip rings are whole lines
 
-CLEARANCE = 0.2  # gap between the token edge and the cup's bore (per side)
+CLEARANCE = 0.2  # gap between the token edge and the inner cup's skirt (per side)
 HEIGHT_CLEARANCE = 0.0  # extra headroom above the token before rounding up
 
 # ---------------------------------------------------------------------------
 # Press fit
 # ---------------------------------------------------------------------------
-# Diametral interference: how much wider the ring is than the cup's bore
-# (half of this per side). Pick this from the fit test.
+# Diametral interference: how much wider the inner cup's skirt is than the
+# outer cup's bore (half of this per side). Pick this from the fit test.
 PRESS_FIT_INTERFERENCE = 0.10
-LEAD_IN_CHAMFER = 0.1  # 45 deg chamfer on the ring's entry edge (mm)
+# 45 deg chamfer on both entry edges: the outer cup's rim (inside edge) and the
+# inner cup's skirt (outside edge). The rim chamfer also gives the inner cup's
+# first-layer flare (elephant's foot) somewhere to go when it seats.
+LEAD_IN_CHAMFER = 0.15
 
 FIT_TEST_INTERFERENCES = (0.00, 0.05, 0.10, 0.15, 0.20)
 FIT_TEST_SPACING = 3.0  # gap between parts in the fit-test STLs
@@ -106,22 +112,26 @@ STL_ANGULAR_TOLERANCE = 0.1  # radians
 class Design:
     """All derived dimensions, computed once from the consts."""
 
-    wall: float  # cup side wall thickness
+    wall: float  # each cup's wall thickness
     lip: float  # overlap onto the token face (after snapping)
-    bottom: float  # cup floor thickness
-    pocket: float  # space for the token
+    bottom: float  # outer cup floor thickness
+    pocket: float  # space for the token (= skirt height = press-fit grip height)
     pocket_layers: int
-    ring: float  # ring thickness (= press-fit grip height)
-    total: float  # cup height
+    top: float  # inner cup lip thickness
+    outer_total: float  # outer cup height
+    inner_total: float  # inner cup height
 
     @property
-    def lip_ring_width(self) -> float:
-        """Cup bottom ring: window edge -> outer edge."""
-        return self.lip + CLEARANCE + self.wall
+    def floor_ring_width(self) -> float:
+        """Outer cup floor: window edge -> outer edge."""
+        return self.lip + CLEARANCE + 2 * self.wall
 
-    def ring_width(self, interference: float) -> float:
-        """Top ring: window edge -> its outer (press-fit) edge."""
-        return self.lip + CLEARANCE + interference / 2
+    def top_ring_width(self, interference: float) -> float:
+        """Inner cup lip: window edge -> its outer (press-fit) edge."""
+        return self.lip + CLEARANCE + self.wall + interference / 2
+
+    def skirt_width(self, interference: float) -> float:
+        return self.wall + interference / 2
 
 
 def footprint(offset: float) -> Sketch:
@@ -160,41 +170,44 @@ def validate() -> None:
         raise ValueError("CLEARANCE, HEIGHT_CLEARANCE and LEAD_IN_CHAMFER can't be negative")
     if TOKEN_SHAPE == "rect" and TOKEN_CORNER_RADIUS * 2 >= token_short_side():
         raise ValueError("TOKEN_CORNER_RADIUS must be less than half the token's short side")
-    if LEAD_IN_CHAMFER >= FIRST_LAYER_HEIGHT + (TOP_LAYERS - 1) * LAYER_HEIGHT:
-        raise ValueError("LEAD_IN_CHAMFER must be less than the ring thickness")
+    if LEAD_IN_CHAMFER >= WALL_LOOPS * LINE_WIDTH:
+        raise ValueError("LEAD_IN_CHAMFER must be less than the wall thickness")
 
 
-def snap_lip(wall: float) -> float:
-    """Pick the lip width that makes the cup's bottom ring a whole number of lines."""
+def snap_lip() -> float:
+    """Pick the lip width that makes (lip + clearance) a whole number of lines.
+
+    The walls are already whole lines, so this makes the outer cup's floor ring
+    whole too. The inner cup's lip ring is that plus half the interference.
+    """
     if not SNAP_TO_LINE_WIDTH:
         return LIP_WIDTH_MM
-    lines = round((LIP_WIDTH_MM + CLEARANCE + wall) / LINE_WIDTH)
+    lines = round((LIP_WIDTH_MM + CLEARANCE) / LINE_WIDTH)
     # The lip has to overlap the token by something, so add lines until it does.
-    while lines * LINE_WIDTH - CLEARANCE - wall <= 1e-6:
+    while lines * LINE_WIDTH - CLEARANCE <= 1e-6:
         lines += 1
-    return round(lines * LINE_WIDTH - CLEARANCE - wall, 6)
+    return round(lines * LINE_WIDTH - CLEARANCE, 6)
 
 
 def compute_design() -> Design:
     validate()
 
     wall = WALL_LOOPS * LINE_WIDTH
-    lip = snap_lip(wall)
+    lip = snap_lip()
     if token_short_side() - 2 * lip <= 0:
         raise ValueError(
             f"Lip ({lip:.2f} mm) is too wide: the window would close up "
             f"on a {token_short_side()} mm token"
         )
 
+    # Both cups print lip-down, so each lip's first layer is FIRST_LAYER_HEIGHT.
     bottom = FIRST_LAYER_HEIGHT + (BOTTOM_LAYERS - 1) * LAYER_HEIGHT
-    # Whole layers keep the cup's rim at a predictable height so the ring sits flush.
+    top = FIRST_LAYER_HEIGHT + (TOP_LAYERS - 1) * LAYER_HEIGHT
     pocket_layers = math.ceil(round((TOKEN_HEIGHT + HEIGHT_CLEARANCE) / LAYER_HEIGHT, 6))
     pocket = pocket_layers * LAYER_HEIGHT
-    # The ring prints upside down, so its first layer is FIRST_LAYER_HEIGHT.
-    # Sizing it in real print layers keeps the slicer from rounding it (and
-    # its chamfer) away. If FIRST_LAYER_HEIGHT differs from LAYER_HEIGHT, the
-    # cup's rim can land up to half a layer off, which is acceptable.
-    ring = FIRST_LAYER_HEIGHT + (TOP_LAYERS - 1) * LAYER_HEIGHT
+
+    if LEAD_IN_CHAMFER >= pocket:
+        raise ValueError("LEAD_IN_CHAMFER must be less than the pocket height")
 
     return Design(
         wall=wall,
@@ -202,8 +215,9 @@ def compute_design() -> Design:
         bottom=bottom,
         pocket=pocket,
         pocket_layers=pocket_layers,
-        ring=ring,
-        total=bottom + pocket + ring,
+        top=top,
+        outer_total=bottom + pocket + top,
+        inner_total=top + pocket,
     )
 
 
@@ -226,22 +240,17 @@ def check(d: Design) -> list[str]:
             f"{NOZZLE_SIZE} mm nozzle; first-layer squish and adhesion will suffer."
         )
 
-    if not is_whole(d.lip_ring_width / LINE_WIDTH):
+    if not is_whole(d.floor_ring_width / LINE_WIDTH):
         warnings.append(
-            f"Cup bottom ring is {d.lip_ring_width / LINE_WIDTH:.2f} lines wide, so the "
-            "slicer will add gap fill or thin lines. Set SNAP_TO_LINE_WIDTH = True or "
+            f"Outer cup floor ring is {d.floor_ring_width / LINE_WIDTH:.2f} lines wide, so "
+            "the slicer will add gap fill or thin lines. Set SNAP_TO_LINE_WIDTH = True or "
             "adjust LIP_WIDTH_MM."
         )
 
     if WALL_LOOPS < 2:
-        warnings.append("Cup side wall is only 1 line thick, so it will be fragile.")
-    if BOTTOM_LAYERS < 2:
-        warnings.append("Only 1 bottom layer, so the cup's bottom ring will be fragile.")
-    if d.ring < 0.5:
-        warnings.append(
-            f"Ring is {d.ring:.2f} mm thick, and that's all the press fit has to grip on. "
-            "If the fit test feels weak, add TOP_LAYERS."
-        )
+        warnings.append("Each cup wall is only 1 line thick, so it will be fragile.")
+    if BOTTOM_LAYERS < 2 or TOP_LAYERS < 2:
+        warnings.append("A lip with only 1 layer will be fragile.")
 
     if d.lip < 2 * LINE_WIDTH:
         warnings.append(
@@ -258,29 +267,37 @@ def check(d: Design) -> list[str]:
     if headroom > LAYER_HEIGHT / 2:
         warnings.append(
             f"Pocket is {headroom:.2f} mm taller than the token (rounded up to whole "
-            "layers), so the token may rattle under the ring."
+            "layers), so the token may rattle between the lips."
         )
 
     return warnings
 
 
-def build_cup(d: Design) -> Part:
-    outer = extrude(footprint(CLEARANCE + d.wall), amount=d.total)
-    # The bore runs from the top of the floor all the way out through the rim.
-    bore = Pos(0, 0, d.bottom) * extrude(footprint(CLEARANCE), amount=d.pocket + d.ring)
-    window = extrude(footprint(-d.lip), amount=d.total)
-    return outer - bore - window
-
-
-def build_ring(d: Design, interference: float) -> Part:
-    """The top ring, upside down: show face at Z=0, entry edge (chamfered) on top."""
-    outer = extrude(footprint(CLEARANCE + interference / 2), amount=d.ring)
-    window = extrude(footprint(-d.lip), amount=d.ring)
-    ring = outer - window
+def build_outer(d: Design) -> Part:
+    """Outer cup, floor on the bed."""
+    outer = extrude(footprint(CLEARANCE + 2 * d.wall), amount=d.outer_total)
+    # The bore runs from the top of the floor out through the rim.
+    bore = Pos(0, 0, d.bottom) * extrude(footprint(CLEARANCE + d.wall), amount=d.pocket + d.top)
+    window = extrude(footprint(-d.lip), amount=d.outer_total)
+    cup = outer - bore - window
     if LEAD_IN_CHAMFER > 0:
-        top_outer_edges = ring.faces().sort_by()[-1].outer_wire().edges()
-        ring = chamfer(top_outer_edges, LEAD_IN_CHAMFER)
-    return ring
+        # Rim's inside edge: the top face's inner wire (the bore opening).
+        rim = cup.faces().sort_by()[-1]
+        cup = chamfer(rim.inner_wires()[0].edges(), LEAD_IN_CHAMFER)
+    return cup
+
+
+def build_inner(d: Design, interference: float) -> Part:
+    """Inner cup, upside down: lip (show face) on the bed, skirt pointing up."""
+    outer = extrude(footprint(CLEARANCE + d.wall + interference / 2), amount=d.inner_total)
+    bore = Pos(0, 0, d.top) * extrude(footprint(CLEARANCE), amount=d.pocket)
+    window = extrude(footprint(-d.lip), amount=d.inner_total)
+    cup = outer - bore - window
+    if LEAD_IN_CHAMFER > 0:
+        # Skirt's outside edge at the top of the print.
+        skirt_end = cup.faces().sort_by()[-1]
+        cup = chamfer(skirt_end.outer_wire().edges(), LEAD_IN_CHAMFER)
+    return cup
 
 
 def base_name() -> str:
@@ -296,7 +313,7 @@ def base_name() -> str:
 def row(parts: list[Part]) -> Compound:
     """Lay parts out left to right along X."""
     pitch = (TOKEN_DIAMETER if TOKEN_SHAPE == "round" else TOKEN_LENGTH) + 2 * (
-        CLEARANCE + WALL_LOOPS * LINE_WIDTH
+        CLEARANCE + 2 * WALL_LOOPS * LINE_WIDTH
     ) + FIT_TEST_SPACING
     return Compound([Pos(i * pitch, 0, 0) * p for i, p in enumerate(parts)])
 
@@ -309,6 +326,7 @@ def export(shape, name: str) -> Path:
 
 
 def report(d: Design, paths: list[Path], interferences: tuple[float, ...], warnings: list[str]) -> None:
+    lw = LINE_WIDTH
     lip_note = ""
     if SNAP_TO_LINE_WIDTH and abs(d.lip - LIP_WIDTH_MM) > 1e-6:
         lip_note = f"  (snapped from {LIP_WIDTH_MM} mm)"
@@ -316,23 +334,25 @@ def report(d: Design, paths: list[Path], interferences: tuple[float, ...], warni
     for p in paths:
         print(f"Wrote {p}")
     print()
-    print("  Widths (lines at %.2f mm)" % LINE_WIDTH)
-    print(f"    cup side wall    : {d.wall:.2f} mm = {WALL_LOOPS} lines")
-    print(f"    cup bottom ring  : {d.lip_ring_width:.2f} mm = "
-          f"{d.lip_ring_width / LINE_WIDTH:.2f} lines")
+    print(f"  Widths (lines at {lw:.2f} mm)")
+    print(f"    each cup wall      : {d.wall:.2f} mm = {WALL_LOOPS} lines")
+    print(f"    outer floor ring   : {d.floor_ring_width:.2f} mm = {d.floor_ring_width / lw:.2f} lines")
     for i in interferences:
-        w = d.ring_width(i)
-        print(f"    top ring @ {i:.2f}  : {w:.2f} mm = {w / LINE_WIDTH:.2f} lines")
-    print(f"    lip over token   : {d.lip:.2f} mm{lip_note}")
-    print(f"    clearance        : {CLEARANCE:.2f} mm per side")
+        print(f"    inner @ {i:.2f}       : skirt {d.skirt_width(i):.2f} mm = "
+              f"{d.skirt_width(i) / lw:.2f} lines, lip ring {d.top_ring_width(i):.2f} mm = "
+              f"{d.top_ring_width(i) / lw:.2f} lines")
+    print(f"    lip over token     : {d.lip:.2f} mm{lip_note}")
+    print(f"    clearance          : {CLEARANCE:.2f} mm per side")
+    print(f"    bumper beyond token: {CLEARANCE + 2 * d.wall:.2f} mm per side")
     print()
     print("  Heights")
-    print(f"    cup bottom       : {d.bottom:.2f} mm = {BOTTOM_LAYERS} layers")
-    print(f"    pocket           : {d.pocket:.2f} mm = {d.pocket_layers} layers "
+    print(f"    outer floor        : {d.bottom:.2f} mm = {BOTTOM_LAYERS} layers")
+    print(f"    pocket / grip      : {d.pocket:.2f} mm = {d.pocket_layers} layers "
           f"(token {TOKEN_HEIGHT} mm, +{d.pocket - TOKEN_HEIGHT:.2f} headroom)")
-    print(f"    ring / grip      : {d.ring:.2f} mm = {TOP_LAYERS} layers "
-          f"(+{LEAD_IN_CHAMFER:.2f} mm lead-in chamfer)")
-    print(f"    cup total        : {d.total:.2f} mm")
+    print(f"    inner lip          : {d.top:.2f} mm = {TOP_LAYERS} layers")
+    print(f"    outer cup total    : {d.outer_total:.2f} mm")
+    print(f"    inner cup total    : {d.inner_total:.2f} mm")
+    print(f"    lead-in chamfers   : {LEAD_IN_CHAMFER:.2f} mm")
 
     if warnings:
         print()
@@ -349,23 +369,21 @@ def main() -> None:
 
     if fit_test:
         interferences = FIT_TEST_INTERFERENCES
-        cups = row([build_cup(d) for _ in interferences])
-        rings = row([build_ring(d, i) for i in interferences])
         paths = [
-            export(cups, f"{name}_fittest_cups.stl"),
-            export(rings, f"{name}_fittest_rings.stl"),
+            export(row([build_outer(d) for _ in interferences]), f"{name}_fittest_outer.stl"),
+            export(row([build_inner(d, i) for i in interferences]), f"{name}_fittest_inner.stl"),
         ]
     else:
         interferences = (PRESS_FIT_INTERFERENCE,)
         paths = [
-            export(build_cup(d), f"{name}_cup.stl"),
-            export(build_ring(d, PRESS_FIT_INTERFERENCE), f"{name}_ring_i{PRESS_FIT_INTERFERENCE:g}.stl"),
+            export(build_outer(d), f"{name}_outer.stl"),
+            export(build_inner(d, PRESS_FIT_INTERFERENCE), f"{name}_inner_i{PRESS_FIT_INTERFERENCE:g}.stl"),
         ]
 
     report(d, paths, interferences, warnings)
     if fit_test:
         print()
-        print("  Fit test: rings left to right are interference "
+        print("  Fit test: inner cups left to right are interference "
               + ", ".join(f"{i:.2f}" for i in interferences) + " mm.")
 
 

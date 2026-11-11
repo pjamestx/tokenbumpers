@@ -1,15 +1,18 @@
 # Token Bumper
 
 Generates STLs for a two-piece, 3D-printed "bumper" that wraps the edge of a
-cardboard game token, either round or rectangular:
+cardboard game token, either round or rectangular. The two pieces are cups that
+nest together with a press fit:
 
-- **Cup:** a bottom lip ring, a side wall, and a bore the token drops into.
-- **Ring:** a flat top ring that presses into the cup's bore above the token,
-  flush with the rim. Its outer edge is the press fit.
+- **Outer cup:** a bottom lip ring and an outer wall.
+- **Inner cup:** a top lip ring and a skirt wall that presses down inside the
+  outer cup's wall. The skirt bottoms out on the outer cup's floor, so the
+  inner cup always ends up flush with the outer rim and the token is never
+  crushed.
 
-Windows through the cup's bottom and the ring leave both token faces visible.
-No mid-print pause is needed: print both parts, drop the token in, and press
-the ring home.
+The press fit is wall against wall, so it grips over the token's full height.
+Windows through both lips leave both token faces visible. Print both cups, drop
+the token into the outer cup, and press the inner cup home.
 
 ## Setup (uv + virtual environment)
 
@@ -36,7 +39,7 @@ wheels, which usually lag behind the newest Python release.
 
 | Task                         | Command                          |
 |------------------------------|----------------------------------|
-| Generate cup + ring          | `uv run bumper.py`               |
+| Generate outer + inner cup   | `uv run bumper.py`               |
 | Generate the fit-test set    | `uv run bumper.py --fit-test`    |
 | Add a library                | `uv add <package>`               |
 | Remove a library             | `uv remove <package>`            |
@@ -59,24 +62,28 @@ wheels, which usually lag behind the newest Python release.
    | `NOZZLE_SIZE`         | Nozzle diameter. Only used to sanity-check `LINE_WIDTH`. |
    | `LINE_WIDTH`          | Wall line width. Set every wall line width in the slicer to this value. |
    | `LAYER_HEIGHT` / `FIRST_LAYER_HEIGHT` | Must match your slicer profile exactly |
-   | `BOTTOM_LAYERS`       | Cup: solid layers under the token (includes the first layer) |
-   | `TOP_LAYERS`          | Ring thickness in layers. This is also the press fit's grip height. |
-   | `WALL_LOOPS`          | Cup: lines across the side wall (wall = loops × line width) |
-   | `LIP_WIDTH_MM`        | How far the cup's bottom lip and the ring overlap the token face |
-   | `SNAP_TO_LINE_WIDTH`  | Nudge the lip so the cup's bottom ring is a whole number of lines |
-   | `CLEARANCE`           | Gap between the token edge and the cup's bore, per side |
+   | `BOTTOM_LAYERS`       | Outer cup: floor layers under the token (includes the first layer) |
+   | `TOP_LAYERS`          | Inner cup: lip layers over the token (includes its first layer) |
+   | `WALL_LOOPS`          | Lines across *each* cup's wall. The bumper's side is twice this. |
+   | `LIP_WIDTH_MM`        | How far each lip overlaps the token face |
+   | `SNAP_TO_LINE_WIDTH`  | Nudge the lip so the lip rings are a whole number of lines |
+   | `CLEARANCE`           | Gap between the token edge and the inner cup's skirt, per side |
    | `HEIGHT_CLEARANCE`    | Extra headroom above the token before rounding up to a whole layer |
-   | `PRESS_FIT_INTERFERENCE` | How much wider the ring is than the bore, in total (half per side). Pick it from the fit test. |
-   | `LEAD_IN_CHAMFER`     | 45° chamfer on the ring's entry edge |
+   | `PRESS_FIT_INTERFERENCE` | How much wider the inner cup's skirt is than the outer cup's bore, in total (half per side). Pick it from the fit test. |
+   | `LEAD_IN_CHAMFER`     | 45° chamfer on both entry edges: the outer rim's inside edge and the skirt's outside edge |
    | `FIT_TEST_INTERFERENCES` | Interference values the fit test generates |
 
-2. Run `uv run bumper.py`. Two STLs are written to `output/`: `…_cup.stl` and
-   `…_ring_i<interference>.stl`. The script prints every width in lines and
+2. Run `uv run bumper.py`. Two STLs are written to `output/`: `…_outer.stl` and
+   `…_inner_i<interference>.stl`. The script prints every width in lines and
    every height in layers, plus any warnings.
 
-The ring is exported upside down, with its show face on the bed. That puts its
-entry edge at the top of the print, away from the first layer's slight outward
-flare (elephant's foot), where it can carry a clean lead-in chamfer.
+Both cups are exported lip-down, with the show face on the bed:
+
+- **Smooth faces:** both faces of the finished bumper are the bed-side finish.
+- **Clean chamfers:** both entry edges are at the top of their prints, so they
+  get clean lead-in chamfers.
+- **Room for the flare:** the outer rim's chamfer leaves space for the inner
+  cup's first-layer flare (elephant's foot) when it seats at the rim.
 
 ## Fit test: choosing the press-fit interference
 
@@ -84,38 +91,40 @@ There's no reliable published number for PLA press fits. Guides range from
 0 to 0.4 mm of interference, and printed holes usually come out a little
 undersized. So test on your own printer.
 
-1. Run `uv run bumper.py --fit-test`. This writes `…_fittest_cups.stl` (5
-   identical cups) and `…_fittest_rings.stl` (5 rings at 0.00, 0.05, 0.10,
-   0.15 and 0.20 mm interference, **left to right**).
+1. Set the token consts to the token you're testing with, then run
+   `uv run bumper.py --fit-test`. This writes `…_fittest_outer.stl` (5
+   identical outer cups) and `…_fittest_inner.stl` (5 inner cups at 0.00,
+   0.05, 0.10, 0.15 and 0.20 mm interference, **left to right**).
 2. Print both with your normal bumper preset. Each file imports as one object,
-   so Bambu Studio keeps the rings in order. Mark them with a pen before you
-   take them off the plate.
-3. Press each ring into a cup with your thumb, with a token in the cup. Pick
-   the tightest ring that goes in fully, sits flush, and doesn't crack or bulge
-   the cup's wall.
-4. Set `PRESS_FIT_INTERFERENCE` to that value. If even 0.00 is too tight, or
+   so Bambu Studio keeps the inner cups in order. Mark them with a pen before
+   you take them off the plate.
+3. Put a token in an outer cup and press an inner cup in with your thumb.
+4. Pick the tightest one that:
+   - goes in fully, until the skirt bottoms out and the top is flush
+   - holds when you try to push the token out through the window
+   - doesn't crack or bulge the outer wall
+5. Set `PRESS_FIT_INTERFERENCE` to that value. If even 0.00 is too tight, or
    0.20 too loose, edit `FIT_TEST_INTERFERENCES` and run the test again.
 
-Re-run the fit test whenever you change nozzle, filament, line width, or
-`WALL_LOOPS`, since all of them change how the fit behaves. A drop of CA glue
-is a fine backup if a fit ever loosens.
+The grip runs the full height of the pocket, so expect a lower value to work
+than you'd need for a short ring.
+
+Re-run the fit test whenever you change nozzle, filament, line width,
+`WALL_LOOPS`, or token height, since all of them change how the fit behaves. A
+drop of CA glue is a fine backup if a fit ever loosens.
 
 ## Why line widths and layer heights matter at this scale
 
 The STL is plain geometry, but every part of a bumper is only a few lines wide
 or a few layers tall, so how the slicer divides it up matters a lot.
 
-- **Layer height:** the ring is sized in real print layers (its first layer is
-  `FIRST_LAYER_HEIGHT`, because it prints upside down), and the pocket is
-  rounded to whole layers so the ring sits flush with the cup's rim. This only
-  works if `LAYER_HEIGHT` and `FIRST_LAYER_HEIGHT` match the slicer.
-- **Line width:** the cup's side wall runs from its outer edge to the bore.
-  Its bottom ring runs from its outer edge to the window. If
-  a ring isn't a whole number of lines wide, the slicer fills the leftover with
-  gap fill or skinny lines. `SNAP_TO_LINE_WIDTH` adjusts the lip slightly so the
-  bottom ring comes out whole. The top ring is that width plus half the
-  interference, so it's a fraction of a line over. Arachne absorbs that. The side wall is already whole, since it's
-  `WALL_LOOPS × LINE_WIDTH`.
+- **Layer height:** both lips are sized in real print layers (each lip's first
+  layer is `FIRST_LAYER_HEIGHT`), and the pocket is rounded to whole layers.
+  This only works if `LAYER_HEIGHT` and `FIRST_LAYER_HEIGHT` match the slicer.
+- **Line width:** each cup's wall is `WALL_LOOPS × LINE_WIDTH`, which is
+  already whole lines. `SNAP_TO_LINE_WIDTH` nudges the lip so the outer cup's
+  floor ring is whole too. The inner cup's skirt and lip are a fraction of a
+  line wider than that, by half the interference. Arachne absorbs the extra.
 - **Line counts:** slicers build walls inward from *every* edge, holes
   included. Each ring fills from its outer edge and its inner edge, and the two
   sides meet in the middle. Odd or even counts both work: with the settings
@@ -125,42 +134,45 @@ or a few layers tall, so how the slicer divides it up matters a lot.
 
 ### One-time setup: create a "Token Bumper" process preset
 
-1. Select your printer and filament, and start from your usual 0.20mm process
-   preset.
+1. Select your printer and filament, and start from your usual process preset
+   for the nozzle.
 2. Change these process settings to match `bumper.py`:
    - **Quality → Layer height / Initial layer height**: equal to
      `LAYER_HEIGHT` / `FIRST_LAYER_HEIGHT`.
    - **Quality → Line width**: set *Outer wall* and *Inner wall* to
-     `LINE_WIDTH`. Bambu's defaults differ: 0.42 for outer and 0.45 for inner
-     with a 0.4 nozzle. *Initial layer* line width only affects layer 1.
+     `LINE_WIDTH`. Bambu's defaults differ, for example 0.42 for outer and
+     0.45 for inner with a 0.4 nozzle. *Initial layer* line width only affects
+     layer 1.
    - **Quality → Wall generator**: Arachne recommended. It adjusts line widths
      slightly to fill narrow rings exactly.
    - **Quality → Wall ordering**: outer/inner.
+   - **Quality → Elephant foot compensation**: leave it on. The rim chamfer
+     covers what's left of the flare.
    - **Strength → Wall loops**: `99`, so every ring is made entirely of walls.
    - **Strength → Top surface / Bottom surface / Internal solid infill
      pattern**: concentric. With 99 walls there's very little left for these
      to fill, but whatever remains follows the token's shape.
    - **Support**: off. Neither part has overhangs.
 3. Click the save icon next to the process preset dropdown and save it as a
-   new user preset, e.g. `Token Bumper 0.2mm`.
+   new user preset, e.g. `Token Bumper 0.2 nozzle`.
 
 If you later change `LAYER_HEIGHT`, `FIRST_LAYER_HEIGHT`, or `LINE_WIDTH` in
-`bumper.py`, update the preset to match (or save another one, such as
-`Token Bumper 0.12mm`). Presets are tied to a printer, so make one for each
-printer you use.
+`bumper.py`, update the preset to match (or save another one). Presets are tied
+to a printer, so make one for each printer you use.
 
 Don't use adaptive or variable layer height on a bumper. It changes the
-heights the ring and rim depend on.
+heights the lips and pocket depend on.
 
 ### Each print
 
-1. Import the cup STL and the ring STL, and select the `Token Bumper` process
+1. Import the outer and inner STLs, and select the `Token Bumper` process
    preset.
-2. Add as many copies of each as you need. The ring is already upside down
-   (show face down), so don't flip it.
+2. Add as many copies of each as you need. Both are already lip-down, so
+   don't flip them.
 3. Slice and print.
-4. Drop a token into each cup, set a ring on top with its chamfered edge
-   down, and press it in until it's flush with the rim.
+4. Drop a token into each outer cup. Turn an inner cup over, so its lip is on
+   top and its chamfered skirt points down, and press it in until it's flush
+   with the rim.
 
 If your tokens are slightly thicker than nominal, raise `HEIGHT_CLEARANCE` so
-the ring can still go in flush.
+the inner cup can still bottom out without crushing the token.
