@@ -1,0 +1,9 @@
+[project]
+name = "token-bumper"
+version = "0.1.0"
+description = "Generate STL bumpers that encapsulate cardboard game tokens via a mid-print pause."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "build123d>=0.13.0",
+]
