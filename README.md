@@ -48,7 +48,55 @@ wheels, which usually lag behind the newest Python release.
 
 `uv run` uses the project's `.venv` automatically, so you don't need to activate it.
 
-## Usage
+## Three ways to generate a bumper
+
+| | What | Best for |
+|---|---|---|
+| `bumper.scad` | OpenSCAD model with customizer parameters. **The main source.** | OpenSCAD's customizer, and MakerWorld's Parametric Model Maker |
+| `web/` | Static website that renders `bumper.scad` in the browser | Sharing with people who don't want to install anything |
+| `bumper.py` | The original build123d version (same geometry) | Local use with the line/layer report in the terminal |
+
+`bumper.scad` and `bumper.py` produce the same geometry: volumes match
+within 0.04% and dimensions exactly. Make design changes in `bumper.scad`.
+`bumper.py` is kept for now and may be updated or retired later.
+
+### OpenSCAD (`bumper.scad`)
+
+- Open it in OpenSCAD and use **Window → Customizer**. *Part* picks what to
+  generate: both cups, one cup, or the fit-test rows. Render (F6), then export
+  to STL.
+- It uses only core OpenSCAD (no libraries), so it should upload to
+  MakerWorld's Parametric Model Maker unchanged.
+- The report and any warnings print in the OpenSCAD console. Settings that
+  can't work, such as a lip too wide for the token, stop the render with a
+  message.
+
+### Website (`web/`)
+
+A single page: a form built from `bumper.scad`'s customizer annotations, a
+3D preview, STL downloads, a fit-test mode, and Bambu Studio settings filled
+in from your values. OpenSCAD runs in the browser
+([openscad-wasm](https://www.npmjs.com/package/openscad-wasm), about 14 MB,
+cached after the first visit), so there's no server. Settings are remembered
+in the browser.
+
+Run it locally by serving the **repo root**, because the page loads
+`../bumper.scad`:
+
+```sh
+python3 -m http.server 8000
+# then open http://localhost:8000/web/
+```
+
+To host it, publish the repo root as a static site. For example, GitHub Pages
+"deploy from branch" with `/` gives `https://<user>.github.io/<repo>/web/`. If
+you host only the `web/` folder, copy `bumper.scad` into it and change
+`SCAD_URL` in `web/app.js`.
+
+`openscad-wasm` can only render once per instance, so `web/worker.js` creates
+a fresh one for each render. That costs about 0.1–0.3 s.
+
+## Usage (Python)
 
 1. Open `bumper.py` and edit the consts at the top:
 
