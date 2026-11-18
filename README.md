@@ -14,6 +14,9 @@ The press fit is wall against wall, so it grips over the token's full height.
 Windows through both lips leave both token faces visible. Print both cups, drop
 the token into the outer cup, and press the inner cup home.
 
+> **Picking this back up?** See [`STATUS.md`](STATUS.md) for where the project
+> stands, why the design looks the way it does, and the open to-do list.
+
 ## Setup (uv + virtual environment)
 
 This project uses [uv](https://docs.astral.sh/uv/) to manage Python and the
