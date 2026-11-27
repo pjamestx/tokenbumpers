@@ -3,12 +3,14 @@
 // bumper.scad is the only source of truth. This page:
 //   1. fetches it and builds the form from its customizer annotations,
 //   2. renders the outer and inner bumpers with OpenSCAD (WebAssembly, in worker.js),
-//   3. previews them with three.js and offers the STLs for download,
+//   3. previews them with three.js and offers a Bambu Studio 3MF (with the
+//      print settings attached) and the STLs for download,
 //   4. shows Bambu Studio settings filled in from the form values.
 
 import * as THREE from "three";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { bambu3mf } from "./threemf.js";
 
 const SCAD_URL = new URL("../bumper.scad", import.meta.url);
 const STORAGE_KEY = "token-bumper:v1";
@@ -346,8 +348,8 @@ function partsFor(mode, v) {
   const base = baseName(v);
   return mode === "fit_test"
     ? [
-        { key: "outer", part: "fit_test_outer", label: "outer bumpers (fit test)", file: `${base}_fittest_outer.stl` },
-        { key: "inner", part: "fit_test_inner", label: "inner bumpers (fit test)", file: `${base}_fittest_inner.stl` },
+        { key: "outer", part: "fit_test_outer", label: "outer bumpers", file: `${base}_fittest_outer.stl` },
+        { key: "inner", part: "fit_test_inner", label: "inner bumpers", file: `${base}_fittest_inner.stl` },
       ]
     : [
         { key: "outer", part: "outer", label: "outer bumper", file: `${base}_outer.stl` },
@@ -357,9 +359,72 @@ function partsFor(mode, v) {
 
 function combinedFor(mode, v) {
   const base = baseName(v);
-  return mode === "fit_test"
-    ? { label: "full fit test", file: `${base}_fittest.stl` }
-    : { label: "both bumpers", file: `${base}_both_i${v.PRESS_FIT_INTERFERENCE}.stl` };
+  const name = mode === "fit_test" ? `${base}_fittest` : `${base}_both_i${v.PRESS_FIT_INTERFERENCE}`;
+  return { label: mode === "fit_test" ? "full fit test" : "both bumpers", name, file: `${name}.stl` };
+}
+
+// Attribution written into every 3MF. The user ID is the MakerWorld/Bambu
+// account MirageTX, which is already public on that MakerWorld profile.
+const SITE_URL = "https://pjamestx.github.io/tokenbumpers/";
+const DESIGNER = { name: "MirageTX", userId: "1727826800" };
+
+// Full Bambu Studio profiles (project_settings.config) the 3MF can carry, by
+// nozzle size. Each was saved from Bambu Studio with stock presets. With no
+// profile for the nozzle, the 3MF carries only the per-object settings.
+const PROFILES = {
+  0.2: { url: new URL("./bambu-p1s-0.2.json", import.meta.url), printer: "Bambu Lab P1S with a 0.2 mm nozzle" },
+};
+const profileCache = new Map();
+
+async function loadProfile(nozzle) {
+  const entry = PROFILES[nozzle];
+  if (!entry) return null;
+  if (!profileCache.has(nozzle)) {
+    profileCache.set(
+      nozzle,
+      fetch(entry.url)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    );
+  }
+  return profileCache.get(nozzle);
+}
+
+// Fills the form's layer heights and line widths into a profile, and lists
+// the keys that now differ from the stock preset, as Bambu Studio does.
+function profileFor(template, v) {
+  const p = structuredClone(template);
+  const changed = [];
+  const set = {
+    layer_height: v.LAYER_HEIGHT,
+    initial_layer_print_height: v.FIRST_LAYER_HEIGHT,
+    outer_wall_line_width: v.LINE_WIDTH,
+    inner_wall_line_width: v.LINE_WIDTH,
+  };
+  for (const [key, value] of Object.entries(set)) {
+    if (p[key] !== String(value)) changed.push(key);
+    p[key] = String(value);
+  }
+  p.different_settings_to_system = [changed.join(";"), "", ""];
+  return p;
+}
+
+// Print settings stored on the object in the 3MF (Bambu Studio keys). These
+// are the settings from the guide. They stay on the object if the user
+// switches printers.
+function objectSettings(v) {
+  return {
+    layer_height: String(v.LAYER_HEIGHT),
+    outer_wall_line_width: String(v.LINE_WIDTH),
+    inner_wall_line_width: String(v.LINE_WIDTH),
+    wall_loops: "99",
+    wall_generator: "arachne",
+    wall_sequence: "outer wall/inner wall",
+    top_surface_pattern: "concentric",
+    bottom_surface_pattern: "concentric",
+    internal_solid_infill_pattern: "concentric",
+    enable_support: "0",
+  };
 }
 
 // Binary STL: 80-byte header, uint32 triangle count, then 50 bytes per
@@ -447,8 +512,20 @@ async function generate() {
     const [outer, inner] = results;
     const offset = innerOffset(mode, outer.stl, values.SPACING);
     const combined = { ...combinedFor(mode, values), stl: mergeStl(outer.stl, inner.stl, offset) };
+    const template = await loadProfile(values.NOZZLE_SIZE);
+    if (gen !== state.generation) return;
+    const threemf = bambu3mf(combined.stl, {
+      name: combined.name,
+      settings: objectSettings(values),
+      profile: template ? profileFor(template, values) : undefined,
+      designer: DESIGNER,
+      description: `Made with Token Bumpers: ${SITE_URL}`,
+    });
     showModels(results, offset);
-    showDownloads(combined, results);
+    showDownloads([
+      { label: "3MF for Bambu Studio", file: `${combined.name}.3mf`, data: threemf, type: "model/3mf", primary: true },
+      ...[combined, ...results].map((r) => ({ label: `${r.label} (STL)`, file: r.file, data: r.stl, type: "model/stl" })),
+    ]);
     setStatus("");
   } catch (e) {
     if (gen === state.generation) setStatus(e.message, true);
@@ -457,22 +534,22 @@ async function generate() {
   }
 }
 
-// The combined file comes first and is the only filled button: it's what
-// most people want. The separate files follow as secondary buttons.
-function showDownloads(combined, separate) {
+// The 3MF comes first and is the only filled button: it's ready to print, so
+// it's what most people want. The STLs follow as secondary buttons.
+function showDownloads(files) {
   for (const url of state.downloads) URL.revokeObjectURL(url);
   state.downloads = [];
   const box = document.getElementById("downloads");
   box.replaceChildren();
-  for (const r of [combined, ...separate]) {
-    const url = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
+  for (const f of files) {
+    const url = URL.createObjectURL(new Blob([f.data], { type: f.type }));
     state.downloads.push(url);
     const a = document.createElement("a");
     a.href = url;
-    a.download = r.file;
-    a.textContent = `Download ${r.label}`;
-    a.title = r.file;
-    if (r !== combined) a.className = "secondary";
+    a.download = f.file;
+    a.textContent = `Download ${f.label}`;
+    a.title = f.file;
+    if (!f.primary) a.className = "secondary";
     box.append(a);
   }
 }
@@ -564,11 +641,36 @@ function renderGuide() {
   const fmt = (x) => (Number.isFinite(x) ? `${x} mm` : "?");
   const fit = state.mode === "fit_test";
   const interferences = Array.isArray(v.FIT_TEST_INTERFERENCES) ? v.FIT_TEST_INTERFERENCES.join(", ") : "";
+  const profile = PROFILES[v.NOZZLE_SIZE];
 
   document.getElementById("guide").innerHTML = `
-    <p>These settings must match what you entered, or the slicer won't print the walls and lips the
-    way the model expects. Save them once as a process preset (e.g. <code>Token Bumper</code>).</p>
-    <h3>Process settings</h3>
+    <h3>With the 3MF (recommended)</h3>
+    <p>The bumper's print settings are attached to the object (the settings icon in Bambu Studio's object
+    list): layer height <code>${fmt(v.LAYER_HEIGHT)}</code>, wall line width <code>${fmt(v.LINE_WIDTH)}</code>,
+    99 Arachne walls printed outer/inner, concentric patterns, no supports. They stay if you switch printers.
+    Only the <b>initial layer height</b> can't be attached to an object.</p>
+    ${
+      profile
+        ? `<ol>
+            <li>Open it in Bambu Studio (<b>File → Open Project</b>, or drag it in). It opens as a complete
+              project for a ${profile.printer}, initial layer height <code>${fmt(v.FIRST_LAYER_HEIGHT)}</code>
+              included. If that's your printer, slice and print.</li>
+            <li>Different printer? Switch to it after opening. The bumper settings stay. Then check
+              <b>Quality → Initial layer height</b> is <code>${fmt(v.FIRST_LAYER_HEIGHT)}</code>.</li>
+          </ol>`
+        : `<ol>
+            <li>Open it in Bambu Studio (<b>File → Open Project</b>, or drag it in), with your own printer
+              selected. There's no printer profile for a ${fmt(v.NOZZLE_SIZE)} nozzle in the file, so Bambu
+              Studio says it was <i>generated by old Bambu Studio</i> and is <i>loading geometry data only</i>.
+              That's expected: it keeps your printer profile, and the bumper settings still load.</li>
+            <li>Check <b>Quality → Initial layer height</b> is <code>${fmt(v.FIRST_LAYER_HEIGHT)}</code>.
+              Bambu's stock profiles use 0.1 mm for a 0.2 mm nozzle and 0.2 mm for a 0.4 mm nozzle. If yours
+              differs, change it, or change <b>First layer height</b> above to match.</li>
+          </ol>`
+    }
+    <h3>With the STLs</h3>
+    <p>Set these yourself. They must match what you entered, or the slicer won't print the walls and lips
+    the way the model expects. Save them once as a process preset (e.g. <code>Token Bumper</code>).</p>
     <ul>
       <li><b>Quality → Layer height:</b> <code>${fmt(v.LAYER_HEIGHT)}</code></li>
       <li><b>Quality → Initial layer height:</b> <code>${fmt(v.FIRST_LAYER_HEIGHT)}</code></li>
@@ -585,8 +687,8 @@ function renderGuide() {
     ${
       fit
         ? `<ol>
-            <li>Import the fit-test STL. It imports as one object, so the bumpers stay in order. The front row
-              is the inner bumpers: <code>${interferences}</code> mm interference, left to right.</li>
+            <li>Open the 3MF (or import the full fit-test STL). It's one object, so the bumpers stay in order.
+              The front row is the inner bumpers: <code>${interferences}</code> mm interference, left to right.</li>
             <li>Everything is already lip-down. Don't flip anything.</li>
             <li>Mark the inner bumpers with a pen before taking them off the plate.</li>
             <li>Put a token in an outer bumper, turn an inner bumper over, and press it in with your thumb.</li>
@@ -594,8 +696,8 @@ function renderGuide() {
               and doesn't crack or bulge the outer wall. Use that value as <b>Press fit interference</b>.</li>
           </ol>`
         : `<ol>
-            <li>Import the "both bumpers" STL. It imports as one object holding one outer and one inner bumper, so
-              each copy you add is a pair for one token. Both are already lip-down. Don't flip them.</li>
+            <li>Open the 3MF (or import the "both bumpers" STL). It's one object holding one outer and one inner
+              bumper, so each copy you add is a pair for one token. Both are already lip-down. Don't flip them.</li>
             <li>Slice and print.</li>
             <li>Drop a token into each outer bumper. Turn an inner bumper over (chamfered skirt down) and press it in
               until it's flush with the rim.</li>

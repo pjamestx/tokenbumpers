@@ -40,20 +40,18 @@ TOKEN_WIDTH = 20.0; // [5:0.1:150]
 TOKEN_CORNER_RADIUS = 2.0; // [0:0.1:20]
 
 /* [Printer - must match your slicer] */
-// Nozzle diameter (mm), for reference. The slicer uses the line width below.
+// Nozzle diameter (mm). Used to check the layer heights and line width. The slicer uses the line width below.
 NOZZLE_SIZE = 0.2; // [0.2, 0.4, 0.6, 0.8]
 // Wall line width (mm). Set the slicer's outer AND inner wall line widths to this value.
 LINE_WIDTH = 0.22; // [0.1:0.01:1.2]
 // Layer height (mm)
 LAYER_HEIGHT = 0.1; // [0.04:0.01:0.4]
 // First layer height (mm)
-FIRST_LAYER_HEIGHT = 0.25; // [0.04:0.01:0.4]
+FIRST_LAYER_HEIGHT = 0.1; // [0.04:0.01:0.4]
 
 /* [Bumper design] */
-// Outer bumper: floor layers under the token (includes the first layer)
-BOTTOM_LAYERS = 3; // [1:1:10]
-// Inner bumper: lip layers over the token (includes its first layer)
-TOP_LAYERS = 3; // [1:1:10]
+// Thickness of each lip ring, the outer bumper's floor and the inner bumper's top (mm). Rounded to whole print layers.
+LIP_THICKNESS = 0.5; // [0.1:0.05:3]
 // Lines across EACH bumper's wall. Assembled, the side is twice this.
 WALL_LOOPS = 2; // [1:1:6]
 // How far each lip reaches in over the token face (mm)
@@ -94,9 +92,13 @@ lip = SNAP_TO_LINE_WIDTH
     ? max(round((LIP_WIDTH_MM + CLEARANCE) / LINE_WIDTH), min_lip_lines) * LINE_WIDTH - CLEARANCE
     : LIP_WIDTH_MM;
 
-// Both bumpers print lip-down, so each lip's first layer is FIRST_LAYER_HEIGHT.
-bottom = FIRST_LAYER_HEIGHT + (BOTTOM_LAYERS - 1) * LAYER_HEIGHT;
-top = FIRST_LAYER_HEIGHT + (TOP_LAYERS - 1) * LAYER_HEIGHT;
+// Both bumpers print lip-down, so each lip is one FIRST_LAYER_HEIGHT layer
+// plus whole LAYER_HEIGHT layers. Use the layer count closest to
+// LIP_THICKNESS, and at least one layer.
+lip_layers = max(1, 1 + round(round((LIP_THICKNESS - FIRST_LAYER_HEIGHT) / LAYER_HEIGHT * 1e6) / 1e6));
+lip_thickness = FIRST_LAYER_HEIGHT + (lip_layers - 1) * LAYER_HEIGHT;
+bottom = lip_thickness;
+top = lip_thickness;
 pocket_layers = ceil(round((TOKEN_HEIGHT + HEIGHT_CLEARANCE) / LAYER_HEIGHT * 1e6) / 1e6);
 pocket = pocket_layers * LAYER_HEIGHT;  // also the press-fit grip height
 outer_total = bottom + pocket + top;
@@ -110,8 +112,10 @@ outer_y = (is_round ? TOKEN_DIAMETER : TOKEN_WIDTH) + 2 * (CLEARANCE + 2 * wall)
 // Hard errors
 // ---------------------------------------------------------------------------
 assert(TOKEN_SHAPE == "round" || TOKEN_SHAPE == "rect", "TOKEN_SHAPE must be \"round\" or \"rect\"");
-assert(BOTTOM_LAYERS >= 1 && TOP_LAYERS >= 1 && WALL_LOOPS >= 1, "BOTTOM_LAYERS, TOP_LAYERS and WALL_LOOPS must be at least 1");
-assert(LINE_WIDTH > 0 && LAYER_HEIGHT > 0 && FIRST_LAYER_HEIGHT > 0 && TOKEN_HEIGHT > 0 && LIP_WIDTH_MM > 0, "Sizes must be greater than 0");
+assert(WALL_LOOPS >= 1, "WALL_LOOPS must be at least 1");
+assert(LINE_WIDTH > 0 && LAYER_HEIGHT > 0 && FIRST_LAYER_HEIGHT > 0 && TOKEN_HEIGHT > 0 && LIP_WIDTH_MM > 0 && LIP_THICKNESS > 0, "Sizes must be greater than 0");
+assert(LAYER_HEIGHT <= NOZZLE_SIZE + 1e-9, str("Layer height (", LAYER_HEIGHT, " mm) can't be larger than the nozzle (", NOZZLE_SIZE, " mm)"));
+assert(FIRST_LAYER_HEIGHT <= NOZZLE_SIZE + 1e-9, str("First layer height (", FIRST_LAYER_HEIGHT, " mm) can't be larger than the nozzle (", NOZZLE_SIZE, " mm)"));
 assert(CLEARANCE >= 0 && HEIGHT_CLEARANCE >= 0 && LEAD_IN_CHAMFER >= 0, "CLEARANCE, HEIGHT_CLEARANCE and LEAD_IN_CHAMFER can't be negative");
 assert(is_round || TOKEN_CORNER_RADIUS * 2 < short_side, "TOKEN_CORNER_RADIUS must be less than half the token's short side");
 assert(short_side - 2 * lip > 0, str("Lip (", lip, " mm) is too wide: the window would close up on a ", short_side, " mm token"));
@@ -124,16 +128,20 @@ assert(LEAD_IN_CHAMFER < pocket, "LEAD_IN_CHAMFER must be less than the pocket h
 echo(str("Each bumper wall: ", wall, " mm = ", WALL_LOOPS, " lines"));
 echo(str("Lip over token: ", lip, " mm", SNAP_TO_LINE_WIDTH && abs(lip - LIP_WIDTH_MM) > 1e-6 ? str(" (snapped from ", LIP_WIDTH_MM, ")") : ""));
 echo(str("Assembled side beyond token edge: ", CLEARANCE + 2 * wall, " mm per side"));
+echo(str("Each lip: ", lip_thickness, " mm = ", lip_layers, lip_layers == 1 ? " layer" : " layers",
+    abs(lip_thickness - LIP_THICKNESS) > 1e-6 ? str(" (rounded from ", LIP_THICKNESS, ")") : ""));
 echo(str("Outer floor ", bottom, " mm, pocket/grip ", pocket, " mm, inner lip ", top, " mm"));
 echo(str("Outer bumper ", outer_total, " mm tall, inner bumper ", inner_total, " mm tall"));
 
 if (LINE_WIDTH < 0.9 * NOZZLE_SIZE || LINE_WIDTH > 1.5 * NOZZLE_SIZE)
     echo(str("WARNING: LINE_WIDTH ", LINE_WIDTH, " mm is unusual for a ", NOZZLE_SIZE, " mm nozzle"));
+if (LAYER_HEIGHT > 0.8 * NOZZLE_SIZE)
+    echo(str("WARNING: LAYER_HEIGHT ", LAYER_HEIGHT, " mm is more than 80% of the nozzle; layers may not bond well"));
 if (FIRST_LAYER_HEIGHT > 0.8 * NOZZLE_SIZE)
     echo(str("WARNING: FIRST_LAYER_HEIGHT ", FIRST_LAYER_HEIGHT, " mm is more than 80% of the nozzle; first-layer adhesion will suffer"));
 if (WALL_LOOPS < 2)
     echo("WARNING: each bumper wall is only 1 line thick, so it will be fragile");
-if (BOTTOM_LAYERS < 2 || TOP_LAYERS < 2)
+if (lip_layers < 2)
     echo("WARNING: a lip with only 1 layer will be fragile");
 if (lip < 2 * LINE_WIDTH)
     echo(str("WARNING: lip only overlaps the token by ", lip, " mm; the token may push out"));

@@ -77,13 +77,34 @@ within 0.04% and dimensions exactly. Make design changes in `bumper.scad`.
 ### Website (`web/`)
 
 A single page: a form built from `bumper.scad`'s customizer annotations, a
-3D preview, STL downloads, a fit-test mode, and Bambu Studio settings filled
-in from your values. The main download is both bumpers in one STL, laid out
-the same way as `bumper.scad`'s *Both bumpers* part, so each copy in Bambu
-Studio is a pair for one token. The separate bumpers are offered as well.
-OpenSCAD runs in the browser ([openscad-wasm](https://www.npmjs.com/package/openscad-wasm), about 14 MB,
-cached after the first visit), so there's no server. Settings are remembered
-in the browser.
+3D preview, downloads, a fit-test mode, and Bambu Studio settings filled in
+from your values.
+
+The main download is a **3MF for Bambu Studio** (`web/threemf.js`). It holds
+both bumpers as one object, laid out like `bumper.scad`'s *Both bumpers*
+part, so each copy you add in Bambu Studio is a pair for one token.
+
+- **Settings come with the object.** The print settings (layer height, wall
+  line widths, 99 Arachne walls printed outer/inner, concentric patterns, no
+  supports) are stored per object, not as a printer profile. The file opens
+  with any printer, and the settings stay when you switch printers (tested in
+  Bambu Studio 2.9).
+- **A full profile for 0.2 mm nozzles.** With a 0.2 mm nozzle, the file
+  also carries a complete Bambu Lab P1S 0.2 nozzle profile
+  (`web/bambu-p1s-0.2.json`), with the form's layer heights and line widths
+  filled in. It opens as a ready-to-print project, initial layer height
+  included.
+- **Other nozzle sizes get no profile.** The initial layer height can't be
+  stored per object, so the guide asks the user to check it. Bambu Studio
+  also shows its "old Bambu Studio, geometry only" message, which the guide
+  explains. Add a profile for another nozzle by saving a project from Bambu
+  Studio and adding its `project_settings.config` to `PROFILES` in
+  `web/app.js`.
+- **STLs are offered too:** both bumpers in one file, or each separately.
+
+OpenSCAD runs in the browser ([openscad-wasm](https://www.npmjs.com/package/openscad-wasm),
+about 14 MB, cached after the first visit), so there's no server. Settings
+are remembered in the browser.
 
 Run it locally by serving the **repo root**, because the page loads
 `../bumper.scad`:
@@ -174,8 +195,12 @@ drop of CA glue is a fine backup if a fit ever loosens.
 The STL is plain geometry, but every part of a bumper is only a few lines wide
 or a few layers tall, so how the slicer divides it up matters a lot.
 
-- **Layer height:** both lips are sized in real print layers (each lip's first
-  layer is `FIRST_LAYER_HEIGHT`), and the pocket is rounded to whole layers.
+- **Layer height:** both lips are sized in real print layers: one
+  `FIRST_LAYER_HEIGHT` layer plus whole `LAYER_HEIGHT` layers. In
+  `bumper.scad` you give `LIP_THICKNESS` in mm, and it's rounded to the
+  closest whole number of layers, so the same setting works across nozzle
+  profiles. `bumper.py` still counts layers (`BOTTOM_LAYERS` / `TOP_LAYERS`).
+  The pocket is rounded to whole layers too.
   This only works if `LAYER_HEIGHT` and `FIRST_LAYER_HEIGHT` match the slicer.
 - **Line width:** each bumper's wall is `WALL_LOOPS × LINE_WIDTH`, which is
   already whole lines. `SNAP_TO_LINE_WIDTH` nudges the lip so the outer bumper's
