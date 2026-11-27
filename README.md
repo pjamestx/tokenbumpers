@@ -59,9 +59,10 @@ wheels, which usually lag behind the newest Python release.
 | `web/` | Static website that renders `bumper.scad` in the browser | Sharing with people who don't want to install anything |
 | `bumper.py` | The original build123d version (same geometry) | Local use with the line/layer report in the terminal |
 
-`bumper.scad` and `bumper.py` produce the same geometry: volumes match
-within 0.04% and dimensions exactly. Make design changes in `bumper.scad`.
-`bumper.py` is kept for now and may be updated or retired later.
+`bumper.scad` and `bumper.py` produce the same geometry, with the same layer
+counts and heights. Volumes match within 0.1%, and sizes within 0.01 mm;
+round tokens differ only in how finely each tool approximates the circle.
+Make design changes in `bumper.scad` first, then mirror them in `bumper.py`.
 
 ### OpenSCAD (`bumper.scad`)
 
@@ -139,8 +140,7 @@ a fresh one for each render. That costs about 0.1–0.3 s.
    | `NOZZLE_SIZE`         | Nozzle diameter. Only used to sanity-check `LINE_WIDTH`. |
    | `LINE_WIDTH`          | Wall line width. Set every wall line width in the slicer to this value. |
    | `LAYER_HEIGHT` / `FIRST_LAYER_HEIGHT` | Must match your slicer profile exactly |
-   | `BOTTOM_LAYERS`       | Outer bumper: floor layers under the token (includes the first layer) |
-   | `TOP_LAYERS`          | Inner bumper: lip layers over the token (includes its first layer) |
+   | `LIP_THICKNESS`       | Thickness of each lip ring (outer bumper's floor, inner bumper's top) in mm, rounded to whole print layers |
    | `WALL_LOOPS`          | Lines across *each* bumper's wall. Assembled, the side is twice this. |
    | `LIP_WIDTH_MM`        | How far each lip overlaps the token face |
    | `SNAP_TO_LINE_WIDTH`  | Nudge the lip so the lip rings are a whole number of lines |
@@ -196,11 +196,10 @@ The STL is plain geometry, but every part of a bumper is only a few lines wide
 or a few layers tall, so how the slicer divides it up matters a lot.
 
 - **Layer height:** both lips are sized in real print layers: one
-  `FIRST_LAYER_HEIGHT` layer plus whole `LAYER_HEIGHT` layers. In
-  `bumper.scad` you give `LIP_THICKNESS` in mm, and it's rounded to the
-  closest whole number of layers, so the same setting works across nozzle
-  profiles. `bumper.py` still counts layers (`BOTTOM_LAYERS` / `TOP_LAYERS`).
-  The pocket is rounded to whole layers too.
+  `FIRST_LAYER_HEIGHT` layer plus whole `LAYER_HEIGHT` layers. You give
+  `LIP_THICKNESS` in mm, and it's rounded to the closest whole number of
+  layers, so the same setting works across nozzle profiles. The pocket is
+  rounded to whole layers too.
   This only works if `LAYER_HEIGHT` and `FIRST_LAYER_HEIGHT` match the slicer.
 - **Line width:** each bumper's wall is `WALL_LOOPS × LINE_WIDTH`, which is
   already whole lines. `SNAP_TO_LINE_WIDTH` nudges the lip so the outer bumper's

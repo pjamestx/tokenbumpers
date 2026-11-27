@@ -9,9 +9,9 @@ everything.
 | Piece | State |
 |---|---|
 | Design | Two nested press-fit bumpers. Printed and tested; works. |
-| `bumper.scad` | **Main source.** Core OpenSCAD only. Matches `bumper.py` geometry (volumes within 0.04%, identical bounding boxes). |
+| `bumper.scad` | **Main source.** Core OpenSCAD only. Matches `bumper.py` (identical heights and layer counts; volumes within 0.1%, sizes within 0.01 mm from circle faceting). |
 | `web/` | Working static site: form built from the `.scad` customizer comments, 3D preview, STL downloads, fit-test mode, Bambu settings guide. Hosted on GitHub Pages at https://pjamestx.github.io/tokenbumpers/ (deployed by `.github/workflows/pages.yml` on every push to `main`). |
-| `bumper.py` | Original build123d version. Kept as-is; decision pending (see below). |
+| `bumper.py` | build123d version, kept in sync with `bumper.scad` (updated 2026-11-27). STL output only; the 3MF and combined downloads are site features. |
 | Git | Public repo `pjamestx/tokenbumpers` (a personal account, not the work one). Commits use the account's GitHub noreply email, set in this repo's local git config. `gh` has both accounts: run `gh auth switch` to make `pjamestx` active before pushing. |
 
 Current `bumper.scad` defaults, tuned for the user's **0.2 mm nozzle**:
@@ -29,14 +29,14 @@ Current `bumper.scad` defaults, tuned for the user's **0.2 mm nozzle**:
 a mistake, never a deliberate choice. The fit test was sliced with stock
 0.1 / 0.1 layers, so each 0.45 mm lip printed as 5 layers (about 0.5 mm). The
 current defaults model exactly that, so they match what was actually tested.
-`bumper.py` still has the old 0.25 / 3 values.
 
 **Lip thickness:** the same day, the separate `BOTTOM_LAYERS` / `TOP_LAYERS`
 counts were replaced with one `LIP_THICKNESS` in mm, rounded to the closest
 whole number of layers. A fixed layer count made lips grow with layer height
 (5 layers would be 1.0 mm on a 0.4 mm nozzle). Now 0.5 mm becomes 0.6 mm
 (3 × 0.2) on a 0.4 mm nozzle, and stays exactly 0.5 mm (5 × 0.1) on 0.2 mm.
-`bumper.py` still uses layer counts.
+`bumper.py` rounds the same way (half away from zero, like OpenSCAD's
+`round()`, not Python's round-half-to-even).
 
 ## Fit test result
 
@@ -72,11 +72,10 @@ Don't revisit pause-based designs without new information.
 
 Nothing here is started.
 
-- [ ] **Decide what happens to `bumper.py`:** retire it, or keep it in sync
-      with `bumper.scad`. Right now the geometry matches. Any geometry change
-      should go into `bumper.scad` first. Wording: the two pieces are called
-      the **outer bumper** and **inner bumper** everywhere except
-      `bumper.py`, which still says "cup".
+- [x] **Decide what happens to `bumper.py`:** decided 2026-11-27 to keep it
+      in sync with `bumper.scad`. It's updated and parity-checked: first
+      layer 0.1, nozzle checks, `LIP_THICKNESS`, and "bumper" wording. Make
+      geometry changes in `bumper.scad` first, then mirror them.
 - [ ] **MakerWorld Parametric Model Maker:** upload `bumper.scad` as a test.
       Unknowns:
       - which OpenSCAD version MakerWorld runs

@@ -1,34 +1,38 @@
 """
-Token Bumper generator: two nested cups with a press fit.
+Token Bumper generator: two nested press-fit bumpers.
 
-Makes STLs for a printed "bumper" that wraps around the edge of a cardboard
-token. Two parts:
+Makes STLs for a pair of printed bumpers that wrap around the edge of a
+cardboard token:
 
-  * OUTER CUP: a bottom lip ring and an outer wall.
-  * INNER CUP: a top lip ring and a skirt wall that presses down inside the
-               outer cup's wall. The skirt bottoms out on the outer cup's floor
-               (a hard stop), leaving the inner cup flush with the outer rim.
+  * OUTER BUMPER: a bottom lip ring and an outer wall.
+  * INNER BUMPER: a top lip ring and a skirt wall that presses down inside the
+                  outer bumper's wall. The skirt bottoms out on the outer
+                  bumper's floor (a hard stop), leaving the inner bumper flush
+                  with the outer rim.
 
 The press fit is wall against wall, so it grips over the token's full height.
 Windows through both lips leave both token faces visible.
 
+This is the Python (build123d) version of bumper.scad, which is the main
+source. Keep the two in step.
+
 Usage:
-  uv run bumper.py              # outer + inner cup for the token below
-  uv run bumper.py --fit-test   # 5 outer + 5 inner cups at increasing interference
+  uv run bumper.py              # outer + inner bumper for the token below
+  uv run bumper.py --fit-test   # 5 outer + 5 inner bumpers at increasing interference
 
 Cross-section, assembled (not to scale):
 
        outer inner clr     lip              window
        |<-->|<-->|<>|<--------->|
-       +----+---------------------+                    <- inner cup lip (TOP_LAYERS)
+       +----+---------------------+                    <- inner bumper lip (LIP_THICKNESS)
        |    |    |  ........................................
        |    |    |  :              token                   :
        |    |    |  ........................................
        |    +----+                                         <- skirt stops on the floor
-       +--------------------------+                    <- outer cup floor (BOTTOM_LAYERS)
-            ^ press fit: inner skirt's outer face vs. outer cup's bore
+       +--------------------------+                    <- outer bumper floor (LIP_THICKNESS)
+            ^ press fit: inner skirt's outer face vs. outer bumper's bore
 
-Both cups print lip-down (show face on the bed), so both entry edges are at
+Both bumpers print lip-down (show face on the bed), so both entry edges are at
 the top of their prints, where they get a lead-in chamfer.
 """
 
@@ -68,33 +72,35 @@ TOKEN_CORNER_RADIUS = 2.0  # 0 = sharp corners
 # ---------------------------------------------------------------------------
 # Printer / slicer settings. These MUST match your slicer profile.
 # ---------------------------------------------------------------------------
-NOZZLE_SIZE = 0.2  # only used to sanity-check LINE_WIDTH
-LINE_WIDTH = 0.22  # set every wall line width in the slicer to this value
+NOZZLE_SIZE = 0.2  # used to check the layer heights and LINE_WIDTH
+LINE_WIDTH = 0.22  # set the slicer's outer AND inner wall line widths to this value
 LAYER_HEIGHT = 0.1
-FIRST_LAYER_HEIGHT = 0.25
+FIRST_LAYER_HEIGHT = 0.1
 
 # ---------------------------------------------------------------------------
 # Bumper design
 # ---------------------------------------------------------------------------
-BOTTOM_LAYERS = 3  # outer cup: floor layers under the token (includes the first layer)
-TOP_LAYERS = 3  # inner cup: lip layers over the token (includes its first layer)
-WALL_LOOPS = 2  # lines across EACH cup's wall; total side = 2 x WALL_LOOPS lines
+# Thickness of each lip ring: the outer bumper's floor and the inner bumper's
+# top. Rounded to whole print layers (one FIRST_LAYER_HEIGHT layer plus
+# LAYER_HEIGHT layers), so the same value works across nozzle profiles.
+LIP_THICKNESS = 0.5
+WALL_LOOPS = 2  # lines across EACH bumper's wall; assembled, the side is twice this
 
 LIP_WIDTH_MM = 1.5  # how far each lip reaches in over the token face
 SNAP_TO_LINE_WIDTH = True  # nudge the lip so the lip rings are whole lines
 
-CLEARANCE = 0.2  # gap between the token edge and the inner cup's skirt (per side)
+CLEARANCE = 0.2  # gap between the token edge and the inner bumper's skirt (per side)
 HEIGHT_CLEARANCE = 0.0  # extra headroom above the token before rounding up
 
 # ---------------------------------------------------------------------------
 # Press fit
 # ---------------------------------------------------------------------------
-# Diametral interference: how much wider the inner cup's skirt is than the
-# outer cup's bore (half of this per side). Pick this from the fit test.
+# Diametral interference: how much wider the inner bumper's skirt is than the
+# outer bumper's bore (half of this per side). Pick this from the fit test.
 PRESS_FIT_INTERFERENCE = 0.10
-# 45 deg chamfer on both entry edges: the outer cup's rim (inside edge) and the
-# inner cup's skirt (outside edge). The rim chamfer also gives the inner cup's
-# first-layer flare (elephant's foot) somewhere to go when it seats.
+# 45 deg chamfer on both entry edges: the outer bumper's rim (inside edge) and
+# the inner bumper's skirt (outside edge). The rim chamfer also gives the inner
+# bumper's first-layer flare (elephant's foot) somewhere to go when it seats.
 LEAD_IN_CHAMFER = 0.15
 
 FIT_TEST_INTERFERENCES = (0.00, 0.05, 0.10, 0.15, 0.20)
@@ -112,22 +118,23 @@ STL_ANGULAR_TOLERANCE = 0.1  # radians
 class Design:
     """All derived dimensions, computed once from the consts."""
 
-    wall: float  # each cup's wall thickness
+    wall: float  # each bumper's wall thickness
     lip: float  # overlap onto the token face (after snapping)
-    bottom: float  # outer cup floor thickness
+    lip_layers: int  # print layers in each lip ring
+    bottom: float  # outer bumper floor thickness
     pocket: float  # space for the token (= skirt height = press-fit grip height)
     pocket_layers: int
-    top: float  # inner cup lip thickness
-    outer_total: float  # outer cup height
-    inner_total: float  # inner cup height
+    top: float  # inner bumper lip thickness
+    outer_total: float  # outer bumper height
+    inner_total: float  # inner bumper height
 
     @property
     def floor_ring_width(self) -> float:
-        """Outer cup floor: window edge -> outer edge."""
+        """Outer bumper floor: window edge -> outer edge."""
         return self.lip + CLEARANCE + 2 * self.wall
 
     def top_ring_width(self, interference: float) -> float:
-        """Inner cup lip: window edge -> its outer (press-fit) edge."""
+        """Inner bumper lip: window edge -> its outer (press-fit) edge."""
         return self.lip + CLEARANCE + self.wall + interference / 2
 
     def skirt_width(self, interference: float) -> float:
@@ -160,12 +167,14 @@ def validate() -> None:
     """Hard errors: settings that can't produce a usable model."""
     if TOKEN_SHAPE not in ("round", "rect"):
         raise ValueError(f'TOKEN_SHAPE must be "round" or "rect", got {TOKEN_SHAPE!r}')
-    for name in ("BOTTOM_LAYERS", "TOP_LAYERS", "WALL_LOOPS"):
-        if globals()[name] < 1:
-            raise ValueError(f"{name} must be at least 1")
-    for name in ("LINE_WIDTH", "LAYER_HEIGHT", "FIRST_LAYER_HEIGHT", "TOKEN_HEIGHT", "LIP_WIDTH_MM"):
+    if WALL_LOOPS < 1:
+        raise ValueError("WALL_LOOPS must be at least 1")
+    for name in ("LINE_WIDTH", "LAYER_HEIGHT", "FIRST_LAYER_HEIGHT", "TOKEN_HEIGHT", "LIP_WIDTH_MM", "LIP_THICKNESS"):
         if globals()[name] <= 0:
             raise ValueError(f"{name} must be greater than 0")
+    for name in ("LAYER_HEIGHT", "FIRST_LAYER_HEIGHT"):
+        if globals()[name] > NOZZLE_SIZE + 1e-9:
+            raise ValueError(f"{name} ({globals()[name]} mm) can't be larger than the nozzle ({NOZZLE_SIZE} mm)")
     if CLEARANCE < 0 or HEIGHT_CLEARANCE < 0 or LEAD_IN_CHAMFER < 0:
         raise ValueError("CLEARANCE, HEIGHT_CLEARANCE and LEAD_IN_CHAMFER can't be negative")
     if TOKEN_SHAPE == "rect" and TOKEN_CORNER_RADIUS * 2 >= token_short_side():
@@ -177,8 +186,9 @@ def validate() -> None:
 def snap_lip() -> float:
     """Pick the lip width that makes (lip + clearance) a whole number of lines.
 
-    The walls are already whole lines, so this makes the outer cup's floor ring
-    whole too. The inner cup's lip ring is that plus half the interference.
+    The walls are already whole lines, so this makes the outer bumper's floor
+    ring whole too. The inner bumper's lip ring is that plus half the
+    interference.
     """
     if not SNAP_TO_LINE_WIDTH:
         return LIP_WIDTH_MM
@@ -187,6 +197,19 @@ def snap_lip() -> float:
     while lines * LINE_WIDTH - CLEARANCE <= 1e-6:
         lines += 1
     return round(lines * LINE_WIDTH - CLEARANCE, 6)
+
+
+def scad_round(x: float) -> int:
+    """Round half away from zero, like OpenSCAD's round(). Python's round()
+    rounds halves to even, which would give different layer counts."""
+    return int(math.copysign(math.floor(abs(x) + 0.5), x))
+
+
+def lip_layer_count() -> int:
+    """Layers in each lip: one FIRST_LAYER_HEIGHT layer plus the number of
+    LAYER_HEIGHT layers that gets closest to LIP_THICKNESS (at least one layer)."""
+    extra = round((LIP_THICKNESS - FIRST_LAYER_HEIGHT) / LAYER_HEIGHT, 6)
+    return max(1, 1 + scad_round(extra))
 
 
 def compute_design() -> Design:
@@ -200,9 +223,9 @@ def compute_design() -> Design:
             f"on a {token_short_side()} mm token"
         )
 
-    # Both cups print lip-down, so each lip's first layer is FIRST_LAYER_HEIGHT.
-    bottom = FIRST_LAYER_HEIGHT + (BOTTOM_LAYERS - 1) * LAYER_HEIGHT
-    top = FIRST_LAYER_HEIGHT + (TOP_LAYERS - 1) * LAYER_HEIGHT
+    # Both bumpers print lip-down, so each lip's first layer is FIRST_LAYER_HEIGHT.
+    lip_layers = lip_layer_count()
+    bottom = top = FIRST_LAYER_HEIGHT + (lip_layers - 1) * LAYER_HEIGHT
     pocket_layers = math.ceil(round((TOKEN_HEIGHT + HEIGHT_CLEARANCE) / LAYER_HEIGHT, 6))
     pocket = pocket_layers * LAYER_HEIGHT
 
@@ -212,6 +235,7 @@ def compute_design() -> Design:
     return Design(
         wall=wall,
         lip=lip,
+        lip_layers=lip_layers,
         bottom=bottom,
         pocket=pocket,
         pocket_layers=pocket_layers,
@@ -234,6 +258,11 @@ def check(d: Design) -> list[str]:
             f"LINE_WIDTH {LINE_WIDTH} mm is unusual for a {NOZZLE_SIZE} mm nozzle "
             f"(typical: {NOZZLE_SIZE:g}-{1.25 * NOZZLE_SIZE:g} mm)."
         )
+    if LAYER_HEIGHT > 0.8 * NOZZLE_SIZE:
+        warnings.append(
+            f"LAYER_HEIGHT {LAYER_HEIGHT} mm is more than 80% of the {NOZZLE_SIZE} mm "
+            "nozzle; layers may not bond well."
+        )
     if FIRST_LAYER_HEIGHT > 0.8 * NOZZLE_SIZE:
         warnings.append(
             f"FIRST_LAYER_HEIGHT {FIRST_LAYER_HEIGHT} mm is more than 80% of the "
@@ -242,14 +271,14 @@ def check(d: Design) -> list[str]:
 
     if not is_whole(d.floor_ring_width / LINE_WIDTH):
         warnings.append(
-            f"Outer cup floor ring is {d.floor_ring_width / LINE_WIDTH:.2f} lines wide, so "
+            f"Outer bumper floor ring is {d.floor_ring_width / LINE_WIDTH:.2f} lines wide, so "
             "the slicer will add gap fill or thin lines. Set SNAP_TO_LINE_WIDTH = True or "
             "adjust LIP_WIDTH_MM."
         )
 
     if WALL_LOOPS < 2:
-        warnings.append("Each cup wall is only 1 line thick, so it will be fragile.")
-    if BOTTOM_LAYERS < 2 or TOP_LAYERS < 2:
+        warnings.append("Each bumper wall is only 1 line thick, so it will be fragile.")
+    if d.lip_layers < 2:
         warnings.append("A lip with only 1 layer will be fragile.")
 
     if d.lip < 2 * LINE_WIDTH:
@@ -274,30 +303,30 @@ def check(d: Design) -> list[str]:
 
 
 def build_outer(d: Design) -> Part:
-    """Outer cup, floor on the bed."""
+    """Outer bumper, floor on the bed."""
     outer = extrude(footprint(CLEARANCE + 2 * d.wall), amount=d.outer_total)
     # The bore runs from the top of the floor out through the rim.
     bore = Pos(0, 0, d.bottom) * extrude(footprint(CLEARANCE + d.wall), amount=d.pocket + d.top)
     window = extrude(footprint(-d.lip), amount=d.outer_total)
-    cup = outer - bore - window
+    bumper = outer - bore - window
     if LEAD_IN_CHAMFER > 0:
         # Rim's inside edge: the top face's inner wire (the bore opening).
-        rim = cup.faces().sort_by()[-1]
-        cup = chamfer(rim.inner_wires()[0].edges(), LEAD_IN_CHAMFER)
-    return cup
+        rim = bumper.faces().sort_by()[-1]
+        bumper = chamfer(rim.inner_wires()[0].edges(), LEAD_IN_CHAMFER)
+    return bumper
 
 
 def build_inner(d: Design, interference: float) -> Part:
-    """Inner cup, upside down: lip (show face) on the bed, skirt pointing up."""
+    """Inner bumper, upside down: lip (show face) on the bed, skirt pointing up."""
     outer = extrude(footprint(CLEARANCE + d.wall + interference / 2), amount=d.inner_total)
     bore = Pos(0, 0, d.top) * extrude(footprint(CLEARANCE), amount=d.pocket)
     window = extrude(footprint(-d.lip), amount=d.inner_total)
-    cup = outer - bore - window
+    bumper = outer - bore - window
     if LEAD_IN_CHAMFER > 0:
         # Skirt's outside edge at the top of the print.
-        skirt_end = cup.faces().sort_by()[-1]
-        cup = chamfer(skirt_end.outer_wire().edges(), LEAD_IN_CHAMFER)
-    return cup
+        skirt_end = bumper.faces().sort_by()[-1]
+        bumper = chamfer(skirt_end.outer_wire().edges(), LEAD_IN_CHAMFER)
+    return bumper
 
 
 def base_name() -> str:
@@ -335,7 +364,7 @@ def report(d: Design, paths: list[Path], interferences: tuple[float, ...], warni
         print(f"Wrote {p}")
     print()
     print(f"  Widths (lines at {lw:.2f} mm)")
-    print(f"    each cup wall      : {d.wall:.2f} mm = {WALL_LOOPS} lines")
+    print(f"    each bumper wall   : {d.wall:.2f} mm = {WALL_LOOPS} lines")
     print(f"    outer floor ring   : {d.floor_ring_width:.2f} mm = {d.floor_ring_width / lw:.2f} lines")
     for i in interferences:
         print(f"    inner @ {i:.2f}       : skirt {d.skirt_width(i):.2f} mm = "
@@ -343,15 +372,17 @@ def report(d: Design, paths: list[Path], interferences: tuple[float, ...], warni
               f"{d.top_ring_width(i) / lw:.2f} lines")
     print(f"    lip over token     : {d.lip:.2f} mm{lip_note}")
     print(f"    clearance          : {CLEARANCE:.2f} mm per side")
-    print(f"    bumper beyond token: {CLEARANCE + 2 * d.wall:.2f} mm per side")
+    print(f"    assembled side     : {CLEARANCE + 2 * d.wall:.2f} mm beyond the token edge, per side")
     print()
+    lip_layers = f"{d.lip_layers} layer{'' if d.lip_layers == 1 else 's'}"
+    rounded = f"  (rounded from {LIP_THICKNESS} mm)" if abs(d.bottom - LIP_THICKNESS) > 1e-6 else ""
     print("  Heights")
-    print(f"    outer floor        : {d.bottom:.2f} mm = {BOTTOM_LAYERS} layers")
+    print(f"    outer floor        : {d.bottom:.2f} mm = {lip_layers}{rounded}")
     print(f"    pocket / grip      : {d.pocket:.2f} mm = {d.pocket_layers} layers "
           f"(token {TOKEN_HEIGHT} mm, +{d.pocket - TOKEN_HEIGHT:.2f} headroom)")
-    print(f"    inner lip          : {d.top:.2f} mm = {TOP_LAYERS} layers")
-    print(f"    outer cup total    : {d.outer_total:.2f} mm")
-    print(f"    inner cup total    : {d.inner_total:.2f} mm")
+    print(f"    inner lip          : {d.top:.2f} mm = {lip_layers}{rounded}")
+    print(f"    outer bumper total : {d.outer_total:.2f} mm")
+    print(f"    inner bumper total : {d.inner_total:.2f} mm")
     print(f"    lead-in chamfers   : {LEAD_IN_CHAMFER:.2f} mm")
 
     if warnings:
@@ -383,7 +414,7 @@ def main() -> None:
     report(d, paths, interferences, warnings)
     if fit_test:
         print()
-        print("  Fit test: inner cups left to right are interference "
+        print("  Fit test: inner bumpers left to right are interference "
               + ", ".join(f"{i:.2f}" for i in interferences) + " mm.")
 
 
