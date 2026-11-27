@@ -1,0 +1,46 @@
+# Publishes the website to GitHub Pages on every push to main.
+#
+# The published site is web/ plus bumper.scad, both at the site root. In the
+# repo the page loads ../bumper.scad (so a local server at the repo root
+# works); here bumper.scad sits next to the page, so that path is rewritten.
+
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Assemble site
+        run: |
+          mkdir _site
+          cp web/* _site/
+          cp bumper.scad _site/
+          sed -i 's|\.\./bumper\.scad|bumper.scad|g' _site/app.js _site/index.html
+          if grep -n '\.\./' _site/*.html _site/*.js; then
+            echo "::error::A ../ path is left in the published site"
+            exit 1
+          fi
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+      - id: deployment
+        uses: actions/deploy-pages@v5

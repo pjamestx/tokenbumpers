@@ -93,10 +93,13 @@ python3 -m http.server 8000
 # then open http://localhost:8000/web/
 ```
 
-To host it, publish the repo root as a static site. For example, GitHub Pages
-"deploy from branch" with `/` gives `https://<user>.github.io/<repo>/web/`. If
-you host only the `web/` folder, copy `bumper.scad` into it and change
-`SCAD_URL` in `web/app.js`.
+It's hosted on GitHub Pages by `.github/workflows/pages.yml`, which runs on
+every push to `main`. The workflow publishes `web/` and `bumper.scad`
+together at the site root. It also rewrites `../bumper.scad` to
+`bumper.scad`, because in the published site the model sits next to the page.
+The site therefore lives at `https://<user>.github.io/<repo>/`, not under
+`/web/`. In the repo's settings, Pages must use **GitHub Actions** as its
+source.
 
 `openscad-wasm` can only render once per instance, so `web/worker.js` creates
 a fresh one for each render. That costs about 0.1–0.3 s.

@@ -10,9 +10,9 @@ everything.
 |---|---|
 | Design | Two nested press-fit bumpers. Printed and tested; works. |
 | `bumper.scad` | **Main source.** Core OpenSCAD only. Matches `bumper.py` geometry (volumes within 0.04%, identical bounding boxes). |
-| `web/` | Working static site: form built from the `.scad` customizer comments, 3D preview, STL downloads, fit-test mode, Bambu settings guide. Tested locally in a browser. Not hosted. |
+| `web/` | Working static site: form built from the `.scad` customizer comments, 3D preview, STL downloads, fit-test mode, Bambu settings guide. Hosted on GitHub Pages at https://pjamestx.github.io/tokenbumpers/ (deployed by `.github/workflows/pages.yml` on every push to `main`). |
 | `bumper.py` | Original build123d version. Kept as-is; decision pending (see below). |
-| Git | Local only, branch `main`, no remote. Nothing pushed. |
+| Git | Public repo `pjamestx/tokenbumpers` (a personal account, not the work one). Commits use the account's GitHub noreply email, set in this repo's local git config. `gh` has both accounts: run `gh auth switch` to make `pjamestx` active before pushing. |
 
 Current settings (the same in `bumper.scad` and `bumper.py`), tuned for the
 user's **0.2 mm nozzle**:
@@ -69,13 +69,9 @@ Nothing here is started.
 - [ ] **Wider fit test:** see above.
 - [ ] **Rectangular token:** check one in a real print. The geometry is
       verified; a rectangle has never been printed.
-- [ ] **Hosting the site:**
-  - GitHub Pages needs a GitHub repo and a push. The repo must be public on a
-    free plan.
-  - The site lives in `web/` and loads `../bumper.scad`. Served from the repo
-    root, its address would be `/web/`. To serve it at the domain root, add a
-    root `index.html` that redirects, or deploy with a GitHub Actions workflow
-    that copies `bumper.scad` next to the site files.
+- [x] **Hosting the site:** done 2026-11-27. A GitHub Actions workflow
+      publishes `web/` and `bumper.scad` at the site root. Pages' source is set
+      to "GitHub Actions".
 - [ ] **Custom domain:**
   - **tokenbumpers.com** was **unregistered** as of 2026-11-16 (checked
     through the `.com` registry's RDAP; `whois` was blocked on this network).
