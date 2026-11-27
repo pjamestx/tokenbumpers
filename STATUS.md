@@ -8,7 +8,7 @@ everything.
 
 | Piece | State |
 |---|---|
-| Design | Two nested press-fit cups. Printed and tested; works. |
+| Design | Two nested press-fit bumpers. Printed and tested; works. |
 | `bumper.scad` | **Main source.** Core OpenSCAD only. Matches `bumper.py` geometry (volumes within 0.04%, identical bounding boxes). |
 | `web/` | Working static site: form built from the `.scad` customizer comments, 3D preview, STL downloads, fit-test mode, Bambu settings guide. Tested locally in a browser. Not hosted. |
 | `bumper.py` | Original build123d version. Kept as-is; decision pending (see below). |
@@ -25,7 +25,7 @@ user's **0.2 mm nozzle**:
 
 ## Fit test result
 
-Printed on the 0.2 mm nozzle: all five inner cups (0, 0.05, 0.10, 0.15,
+Printed on the 0.2 mm nozzle: all five inner bumpers (0, 0.05, 0.10, 0.15,
 0.20 mm interference) fit well, with no difference that could be felt.
 Interference 0.10 was kept as a middle value.
 
@@ -44,9 +44,10 @@ printers will use.
    - **beveled lip:** too much material around the token
    - **pressing the first layer into the cardboard:** won't work
    - **G-code post-processing:** too difficult
-2. **Cup plus flush top ring (press fit).** Replaced by the next design.
-3. **Two nested cups (current).** The inner cup's skirt presses down inside
-   the outer cup's wall and bottoms out on the outer cup's floor. That makes
+2. **One bumper plus a flush top ring (press fit).** Replaced by the next
+   design.
+3. **Two nested bumpers (current).** The inner bumper's skirt presses down inside
+   the outer bumper's wall and bottoms out on the outer bumper's floor. That makes
    it a hard stop: the top is always flush, and the token is never crushed.
    The press fit runs the full wall height.
 
@@ -57,8 +58,10 @@ Don't revisit pause-based designs without new information.
 Nothing here is started.
 
 - [ ] **Decide what happens to `bumper.py`:** retire it, or keep it in sync
-      with `bumper.scad`. Right now they match. Any geometry change should go
-      into `bumper.scad` first.
+      with `bumper.scad`. Right now the geometry matches. Any geometry change
+      should go into `bumper.scad` first. Wording: the two pieces are called
+      the **outer bumper** and **inner bumper** everywhere except
+      `bumper.py`, which still says "cup".
 - [ ] **MakerWorld Parametric Model Maker:** upload `bumper.scad` as a test.
       Unknowns:
       - which OpenSCAD version MakerWorld runs

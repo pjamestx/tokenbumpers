@@ -188,6 +188,13 @@ button:disabled { opacity: 0.55; cursor: progress; }
   text-decoration: none;
   font-weight: 600;
   overflow-wrap: anywhere;
+  border: 1px solid var(--accent);
+}
+.downloads a.secondary {
+  background: transparent;
+  color: var(--accent);
+  border-color: var(--border);
+  font-weight: 500;
 }
 
 /* Guide */

@@ -1,18 +1,18 @@
 # Token Bumper
 
-Generates STLs for a two-piece, 3D-printed "bumper" that wraps the edge of a
-cardboard game token, either round or rectangular. The two pieces are cups that
-nest together with a press fit:
+Generates STLs for 3D-printed token bumpers: a pair of pieces that wrap the
+edge of a cardboard game token, either round or rectangular. The outer and
+inner bumper nest together with a press fit:
 
-- **Outer cup:** a bottom lip ring and an outer wall.
-- **Inner cup:** a top lip ring and a skirt wall that presses down inside the
-  outer cup's wall. The skirt bottoms out on the outer cup's floor, so the
-  inner cup always ends up flush with the outer rim and the token is never
+- **Outer bumper:** a bottom lip ring and an outer wall.
+- **Inner bumper:** a top lip ring and a skirt wall that presses down inside the
+  outer bumper's wall. The skirt bottoms out on the outer bumper's floor, so the
+  inner bumper always ends up flush with the outer rim and the token is never
   crushed.
 
 The press fit is wall against wall, so it grips over the token's full height.
-Windows through both lips leave both token faces visible. Print both cups, drop
-the token into the outer cup, and press the inner cup home.
+Windows through both lips leave both token faces visible. Print both bumpers, drop
+the token into the outer bumper, and press the inner bumper home.
 
 > **Picking this back up?** See [`STATUS.md`](STATUS.md) for where the project
 > stands, why the design looks the way it does, and the open to-do list.
@@ -42,7 +42,7 @@ wheels, which usually lag behind the newest Python release.
 
 | Task                         | Command                          |
 |------------------------------|----------------------------------|
-| Generate outer + inner cup   | `uv run bumper.py`               |
+| Generate both bumpers        | `uv run bumper.py`               |
 | Generate the fit-test set    | `uv run bumper.py --fit-test`    |
 | Add a library                | `uv add <package>`               |
 | Remove a library             | `uv remove <package>`            |
@@ -51,7 +51,7 @@ wheels, which usually lag behind the newest Python release.
 
 `uv run` uses the project's `.venv` automatically, so you don't need to activate it.
 
-## Three ways to generate a bumper
+## Three ways to generate bumpers
 
 | | What | Best for |
 |---|---|---|
@@ -66,7 +66,7 @@ within 0.04% and dimensions exactly. Make design changes in `bumper.scad`.
 ### OpenSCAD (`bumper.scad`)
 
 - Open it in OpenSCAD and use **Window → Customizer**. *Part* picks what to
-  generate: both cups, one cup, or the fit-test rows. Render (F6), then export
+  generate: both bumpers, one bumper, or the fit-test rows. Render (F6), then export
   to STL.
 - It uses only core OpenSCAD (no libraries), so it should upload to
   MakerWorld's Parametric Model Maker unchanged.
@@ -78,8 +78,10 @@ within 0.04% and dimensions exactly. Make design changes in `bumper.scad`.
 
 A single page: a form built from `bumper.scad`'s customizer annotations, a
 3D preview, STL downloads, a fit-test mode, and Bambu Studio settings filled
-in from your values. OpenSCAD runs in the browser
-([openscad-wasm](https://www.npmjs.com/package/openscad-wasm), about 14 MB,
+in from your values. The main download is both bumpers in one STL, laid out
+the same way as `bumper.scad`'s *Both bumpers* part, so each copy in Bambu
+Studio is a pair for one token. The separate bumpers are offered as well.
+OpenSCAD runs in the browser ([openscad-wasm](https://www.npmjs.com/package/openscad-wasm), about 14 MB,
 cached after the first visit), so there's no server. Settings are remembered
 in the browser.
 
@@ -113,14 +115,14 @@ a fresh one for each render. That costs about 0.1–0.3 s.
    | `NOZZLE_SIZE`         | Nozzle diameter. Only used to sanity-check `LINE_WIDTH`. |
    | `LINE_WIDTH`          | Wall line width. Set every wall line width in the slicer to this value. |
    | `LAYER_HEIGHT` / `FIRST_LAYER_HEIGHT` | Must match your slicer profile exactly |
-   | `BOTTOM_LAYERS`       | Outer cup: floor layers under the token (includes the first layer) |
-   | `TOP_LAYERS`          | Inner cup: lip layers over the token (includes its first layer) |
-   | `WALL_LOOPS`          | Lines across *each* cup's wall. The bumper's side is twice this. |
+   | `BOTTOM_LAYERS`       | Outer bumper: floor layers under the token (includes the first layer) |
+   | `TOP_LAYERS`          | Inner bumper: lip layers over the token (includes its first layer) |
+   | `WALL_LOOPS`          | Lines across *each* bumper's wall. Assembled, the side is twice this. |
    | `LIP_WIDTH_MM`        | How far each lip overlaps the token face |
    | `SNAP_TO_LINE_WIDTH`  | Nudge the lip so the lip rings are a whole number of lines |
-   | `CLEARANCE`           | Gap between the token edge and the inner cup's skirt, per side |
+   | `CLEARANCE`           | Gap between the token edge and the inner bumper's skirt, per side |
    | `HEIGHT_CLEARANCE`    | Extra headroom above the token before rounding up to a whole layer |
-   | `PRESS_FIT_INTERFERENCE` | How much wider the inner cup's skirt is than the outer cup's bore, in total (half per side). Pick it from the fit test. |
+   | `PRESS_FIT_INTERFERENCE` | How much wider the inner bumper's skirt is than the outer bumper's bore, in total (half per side). Pick it from the fit test. |
    | `LEAD_IN_CHAMFER`     | 45° chamfer on both entry edges: the outer rim's inside edge and the skirt's outside edge |
    | `FIT_TEST_INTERFERENCES` | Interference values the fit test generates |
 
@@ -128,13 +130,13 @@ a fresh one for each render. That costs about 0.1–0.3 s.
    `…_inner_i<interference>.stl`. The script prints every width in lines and
    every height in layers, plus any warnings.
 
-Both cups are exported lip-down, with the show face on the bed:
+Both bumpers are exported lip-down, with the show face on the bed:
 
-- **Smooth faces:** both faces of the finished bumper are the bed-side finish.
+- **Smooth faces:** both faces of the assembled bumpers are the bed-side finish.
 - **Clean chamfers:** both entry edges are at the top of their prints, so they
   get clean lead-in chamfers.
 - **Room for the flare:** the outer rim's chamfer leaves space for the inner
-  cup's first-layer flare (elephant's foot) when it seats at the rim.
+  bumper's first-layer flare (elephant's foot) when it seats at the rim.
 
 ## Fit test: choosing the press-fit interference
 
@@ -144,12 +146,12 @@ undersized. So test on your own printer.
 
 1. Set the token consts to the token you're testing with, then run
    `uv run bumper.py --fit-test`. This writes `…_fittest_outer.stl` (5
-   identical outer cups) and `…_fittest_inner.stl` (5 inner cups at 0.00,
+   identical outer bumpers) and `…_fittest_inner.stl` (5 inner bumpers at 0.00,
    0.05, 0.10, 0.15 and 0.20 mm interference, **left to right**).
 2. Print both with your normal bumper preset. Each file imports as one object,
-   so Bambu Studio keeps the inner cups in order. Mark them with a pen before
+   so Bambu Studio keeps the inner bumpers in order. Mark them with a pen before
    you take them off the plate.
-3. Put a token in an outer cup and press an inner cup in with your thumb.
+3. Put a token in an outer bumper and press an inner bumper in with your thumb.
 4. Pick the tightest one that:
    - goes in fully, until the skirt bottoms out and the top is flush
    - holds when you try to push the token out through the window
@@ -172,9 +174,9 @@ or a few layers tall, so how the slicer divides it up matters a lot.
 - **Layer height:** both lips are sized in real print layers (each lip's first
   layer is `FIRST_LAYER_HEIGHT`), and the pocket is rounded to whole layers.
   This only works if `LAYER_HEIGHT` and `FIRST_LAYER_HEIGHT` match the slicer.
-- **Line width:** each cup's wall is `WALL_LOOPS × LINE_WIDTH`, which is
-  already whole lines. `SNAP_TO_LINE_WIDTH` nudges the lip so the outer cup's
-  floor ring is whole too. The inner cup's skirt and lip are a fraction of a
+- **Line width:** each bumper's wall is `WALL_LOOPS × LINE_WIDTH`, which is
+  already whole lines. `SNAP_TO_LINE_WIDTH` nudges the lip so the outer bumper's
+  floor ring is whole too. The inner bumper's skirt and lip are a fraction of a
   line wider than that, by half the interference. Arachne absorbs the extra.
 - **Line counts:** slicers build walls inward from *every* edge, holes
   included. Each ring fills from its outer edge and its inner edge, and the two
@@ -221,9 +223,9 @@ heights the lips and pocket depend on.
 2. Add as many copies of each as you need. Both are already lip-down, so
    don't flip them.
 3. Slice and print.
-4. Drop a token into each outer cup. Turn an inner cup over, so its lip is on
+4. Drop a token into each outer bumper. Turn an inner bumper over, so its lip is on
    top and its chamfered skirt points down, and press it in until it's flush
    with the rim.
 
 If your tokens are slightly thicker than nominal, raise `HEIGHT_CLEARANCE` so
-the inner cup can still bottom out without crushing the token.
+the inner bumper can still bottom out without crushing the token.

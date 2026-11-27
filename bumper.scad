@@ -1,16 +1,16 @@
-// Token Bumper: two nested press-fit cups that wrap the edge of a
+// Token Bumper: two nested press-fit bumpers that wrap the edge of a
 // cardboard game token, round or rectangular.
 //
-//   OUTER CUP: a bottom lip ring and an outer wall.
-//   INNER CUP: a top lip ring and a skirt wall that presses down inside the
-//              outer cup's wall. The skirt bottoms out on the outer cup's
-//              floor (a hard stop), leaving the inner cup flush with the rim.
+//   OUTER BUMPER: a bottom lip ring and an outer wall.
+//   INNER BUMPER: a top lip ring and a skirt wall that presses down inside the
+//              outer bumper's wall. The skirt bottoms out on the outer bumper's
+//              floor (a hard stop), leaving the inner bumper flush with the rim.
 //
-// Windows through both lips leave both faces of the token visible. Both cups
+// Windows through both lips leave both faces of the token visible. Both bumpers
 // are generated lip-down (show face on the bed), so both entry edges are at
 // the top of their prints and get a 45 deg lead-in chamfer.
 //
-// Assembly: drop the token into the outer cup, turn the inner cup over
+// Assembly: drop the token into the outer bumper, turn the inner bumper over
 // (chamfered skirt down), and press it in until it's flush.
 //
 // Slicer settings must match the Printer section: wall line width =
@@ -22,8 +22,8 @@
 // Parametric Model Maker and in the browser (openscad-wasm) unchanged.
 
 /* [What to make] */
-// Which parts to generate. Fit test makes 5 outer + 5 inner cups at the FIT_TEST_INTERFERENCES values (inner cups left to right).
-PART = "both"; // [both:Outer + inner cup, outer:Outer cup only, inner:Inner cup only, fit_test:Fit test (outer + inner rows), fit_test_outer:Fit test - outer cups only, fit_test_inner:Fit test - inner cups only]
+// Which parts to generate. Fit test makes 5 outer + 5 inner bumpers at the FIT_TEST_INTERFERENCES values (inner bumpers left to right).
+PART = "both"; // [both:Both bumpers (outer + inner), outer:Outer bumper only, inner:Inner bumper only, fit_test:Fit test (outer + inner rows), fit_test_outer:Fit test - outer bumpers only, fit_test_inner:Fit test - inner bumpers only]
 
 /* [Token] */
 // Round or rectangular token
@@ -50,23 +50,23 @@ LAYER_HEIGHT = 0.1; // [0.04:0.01:0.4]
 FIRST_LAYER_HEIGHT = 0.25; // [0.04:0.01:0.4]
 
 /* [Bumper design] */
-// Outer cup: floor layers under the token (includes the first layer)
+// Outer bumper: floor layers under the token (includes the first layer)
 BOTTOM_LAYERS = 3; // [1:1:10]
-// Inner cup: lip layers over the token (includes its first layer)
+// Inner bumper: lip layers over the token (includes its first layer)
 TOP_LAYERS = 3; // [1:1:10]
-// Lines across EACH cup's wall. The bumper's side is twice this.
+// Lines across EACH bumper's wall. Assembled, the side is twice this.
 WALL_LOOPS = 2; // [1:1:6]
 // How far each lip reaches in over the token face (mm)
 LIP_WIDTH_MM = 1.5; // [0.3:0.01:10]
 // Nudge the lip so the lip rings are a whole number of lines
 SNAP_TO_LINE_WIDTH = true;
-// Gap between the token edge and the inner cup's skirt, per side (mm)
+// Gap between the token edge and the inner bumper's skirt, per side (mm)
 CLEARANCE = 0.2; // [0:0.01:1]
 // Extra headroom above the token before rounding up to whole layers (mm)
 HEIGHT_CLEARANCE = 0.0; // [0:0.01:1]
 
 /* [Press fit] */
-// How much wider the inner cup's skirt is than the outer cup's bore, in total (half per side). 0.10 tested well with a 0.2 mm nozzle.
+// How much wider the inner bumper's skirt is than the outer bumper's bore, in total (half per side). 0.10 tested well with a 0.2 mm nozzle.
 PRESS_FIT_INTERFERENCE = 0.10; // [-0.2:0.01:0.6]
 // 45 deg chamfer on both entry edges: outer rim (inside) and skirt (outside)
 LEAD_IN_CHAMFER = 0.15; // [0:0.01:0.5]
@@ -87,14 +87,14 @@ is_round = TOKEN_SHAPE == "round";
 wall = WALL_LOOPS * LINE_WIDTH;
 
 // Snap (lip + clearance) to whole lines. The walls are already whole lines,
-// so this makes the outer cup's floor ring whole too. The lip must overlap
+// so this makes the outer bumper's floor ring whole too. The lip must overlap
 // the token, so never use fewer lines than it takes to clear CLEARANCE.
 min_lip_lines = floor((CLEARANCE + 1e-6) / LINE_WIDTH) + 1;
 lip = SNAP_TO_LINE_WIDTH
     ? max(round((LIP_WIDTH_MM + CLEARANCE) / LINE_WIDTH), min_lip_lines) * LINE_WIDTH - CLEARANCE
     : LIP_WIDTH_MM;
 
-// Both cups print lip-down, so each lip's first layer is FIRST_LAYER_HEIGHT.
+// Both bumpers print lip-down, so each lip's first layer is FIRST_LAYER_HEIGHT.
 bottom = FIRST_LAYER_HEIGHT + (BOTTOM_LAYERS - 1) * LAYER_HEIGHT;
 top = FIRST_LAYER_HEIGHT + (TOP_LAYERS - 1) * LAYER_HEIGHT;
 pocket_layers = ceil(round((TOKEN_HEIGHT + HEIGHT_CLEARANCE) / LAYER_HEIGHT * 1e6) / 1e6);
@@ -121,18 +121,18 @@ assert(LEAD_IN_CHAMFER < pocket, "LEAD_IN_CHAMFER must be less than the pocket h
 // ---------------------------------------------------------------------------
 // Report and soft warnings (OpenSCAD console)
 // ---------------------------------------------------------------------------
-echo(str("Each cup wall: ", wall, " mm = ", WALL_LOOPS, " lines"));
+echo(str("Each bumper wall: ", wall, " mm = ", WALL_LOOPS, " lines"));
 echo(str("Lip over token: ", lip, " mm", SNAP_TO_LINE_WIDTH && abs(lip - LIP_WIDTH_MM) > 1e-6 ? str(" (snapped from ", LIP_WIDTH_MM, ")") : ""));
-echo(str("Bumper beyond token edge: ", CLEARANCE + 2 * wall, " mm per side"));
+echo(str("Assembled side beyond token edge: ", CLEARANCE + 2 * wall, " mm per side"));
 echo(str("Outer floor ", bottom, " mm, pocket/grip ", pocket, " mm, inner lip ", top, " mm"));
-echo(str("Outer cup ", outer_total, " mm tall, inner cup ", inner_total, " mm tall"));
+echo(str("Outer bumper ", outer_total, " mm tall, inner bumper ", inner_total, " mm tall"));
 
 if (LINE_WIDTH < 0.9 * NOZZLE_SIZE || LINE_WIDTH > 1.5 * NOZZLE_SIZE)
     echo(str("WARNING: LINE_WIDTH ", LINE_WIDTH, " mm is unusual for a ", NOZZLE_SIZE, " mm nozzle"));
 if (FIRST_LAYER_HEIGHT > 0.8 * NOZZLE_SIZE)
     echo(str("WARNING: FIRST_LAYER_HEIGHT ", FIRST_LAYER_HEIGHT, " mm is more than 80% of the nozzle; first-layer adhesion will suffer"));
 if (WALL_LOOPS < 2)
-    echo("WARNING: each cup wall is only 1 line thick, so it will be fragile");
+    echo("WARNING: each bumper wall is only 1 line thick, so it will be fragile");
 if (BOTTOM_LAYERS < 2 || TOP_LAYERS < 2)
     echo("WARNING: a lip with only 1 layer will be fragile");
 if (lip < 2 * LINE_WIDTH)
@@ -176,8 +176,8 @@ module slab(o, z) {
     translate([0, 0, z]) linear_extrude(EPS) footprint(o);
 }
 
-// Outer cup, floor on the bed.
-module outer_cup() {
+// Outer bumper, floor on the bed.
+module outer_bumper() {
     bore = CLEARANCE + wall;
     difference() {
         prism(CLEARANCE + 2 * wall, 0, outer_total);
@@ -191,8 +191,8 @@ module outer_cup() {
     }
 }
 
-// Inner cup, upside down: lip (show face) on the bed, skirt pointing up.
-module inner_cup(interference) {
+// Inner bumper, upside down: lip (show face) on the bed, skirt pointing up.
+module inner_bumper(interference) {
     o = CLEARANCE + wall + interference / 2;
     c = LEAD_IN_CHAMFER;
     difference() {
@@ -213,20 +213,20 @@ pitch_x = outer_x + SPACING;
 pitch_y = outer_y + SPACING;
 
 if (PART == "both") {
-    outer_cup();
-    translate([pitch_x, 0, 0]) inner_cup(PRESS_FIT_INTERFERENCE);
+    outer_bumper();
+    translate([pitch_x, 0, 0]) inner_bumper(PRESS_FIT_INTERFERENCE);
 } else if (PART == "outer") {
-    outer_cup();
+    outer_bumper();
 } else if (PART == "inner") {
-    inner_cup(PRESS_FIT_INTERFERENCE);
+    inner_bumper(PRESS_FIT_INTERFERENCE);
 } else if (PART == "fit_test" || PART == "fit_test_outer" || PART == "fit_test_inner") {
     if (PART != "fit_test_inner")
         for (k = [0 : len(FIT_TEST_INTERFERENCES) - 1])
-            translate([k * pitch_x, 0, 0]) outer_cup();
+            translate([k * pitch_x, 0, 0]) outer_bumper();
     if (PART != "fit_test_outer")
         for (k = [0 : len(FIT_TEST_INTERFERENCES) - 1])
             translate([k * pitch_x, PART == "fit_test" ? -pitch_y : 0, 0])
-                inner_cup(FIT_TEST_INTERFERENCES[k]);
+                inner_bumper(FIT_TEST_INTERFERENCES[k]);
 } else {
     assert(false, str("Unknown PART \"", PART, "\""));
 }

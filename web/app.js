@@ -2,7 +2,7 @@
 //
 // bumper.scad is the only source of truth. This page:
 //   1. fetches it and builds the form from its customizer annotations,
-//   2. renders the outer and inner cups with OpenSCAD (WebAssembly, in worker.js),
+//   2. renders the outer and inner bumpers with OpenSCAD (WebAssembly, in worker.js),
 //   3. previews them with three.js and offers the STLs for download,
 //   4. shows Bambu Studio settings filled in from the form values.
 
@@ -25,14 +25,13 @@ const SHOW_WHEN = {
   TOKEN_CORNER_RADIUS: (v) => v.TOKEN_SHAPE === "rect",
   PRESS_FIT_INTERFERENCE: (v, mode) => mode === "bumper",
   FIT_TEST_INTERFERENCES: (v, mode) => mode === "fit_test",
-  SPACING: (v, mode) => mode === "fit_test",
 };
 
 const MODE_HELP = {
   bumper:
-    "Generates an outer cup and an inner cup. Print both, drop the token into the outer cup, then press the inner cup in until it's flush.",
+    "Generates an outer bumper and an inner bumper. Print both, drop the token into the outer bumper, then press the inner bumper in until it's flush.",
   fit_test:
-    "Generates 5 outer cups and 5 inner cups at increasing interference (left to right). Print them to find the tightest fit that works on your printer.",
+    "Generates 5 outer bumpers and 5 inner bumpers at increasing interference (left to right). Print them to find the tightest fit that works on your printer.",
 };
 
 // ---------------------------------------------------------------------------
@@ -347,13 +346,74 @@ function partsFor(mode, v) {
   const base = baseName(v);
   return mode === "fit_test"
     ? [
-        { key: "outer", part: "fit_test_outer", label: "Outer cups (fit test)", file: `${base}_fittest_outer.stl` },
-        { key: "inner", part: "fit_test_inner", label: "Inner cups (fit test)", file: `${base}_fittest_inner.stl` },
+        { key: "outer", part: "fit_test_outer", label: "outer bumpers (fit test)", file: `${base}_fittest_outer.stl` },
+        { key: "inner", part: "fit_test_inner", label: "inner bumpers (fit test)", file: `${base}_fittest_inner.stl` },
       ]
     : [
-        { key: "outer", part: "outer", label: "Outer cup", file: `${base}_outer.stl` },
-        { key: "inner", part: "inner", label: "Inner cup", file: `${base}_inner_i${v.PRESS_FIT_INTERFERENCE}.stl` },
+        { key: "outer", part: "outer", label: "outer bumper", file: `${base}_outer.stl` },
+        { key: "inner", part: "inner", label: "inner bumper", file: `${base}_inner_i${v.PRESS_FIT_INTERFERENCE}.stl` },
       ];
+}
+
+function combinedFor(mode, v) {
+  const base = baseName(v);
+  return mode === "fit_test"
+    ? { label: "full fit test", file: `${base}_fittest.stl` }
+    : { label: "both bumpers", file: `${base}_both_i${v.PRESS_FIT_INTERFERENCE}.stl` };
+}
+
+// Binary STL: 80-byte header, uint32 triangle count, then 50 bytes per
+// triangle (normal + 3 vertices as float32 xyz, then a uint16).
+function stlTriangles(stl) {
+  return new DataView(stl.buffer, stl.byteOffset, stl.byteLength).getUint32(80, true);
+}
+
+function stlBounds(stl) {
+  const dv = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  const min = { x: Infinity, y: Infinity }, max = { x: -Infinity, y: -Infinity };
+  const n = stlTriangles(stl);
+  for (let t = 0; t < n; t++) {
+    for (let k = 0; k < 3; k++) {
+      const o = 84 + t * 50 + 12 + k * 12;
+      const x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true);
+      if (x < min.x) min.x = x;
+      if (x > max.x) max.x = x;
+      if (y < min.y) min.y = y;
+      if (y > max.y) max.y = y;
+    }
+  }
+  return { min, max };
+}
+
+// Where the inner part goes relative to the outer one. This copies the
+// layout bumper.scad uses for PART = "both" / "fit_test": one pitch to the
+// right in bumper mode, one pitch toward the front for the fit-test rows.
+// The pitch is one outer bumper's width plus SPACING.
+function innerOffset(mode, outerStl, spacing) {
+  const b = stlBounds(outerStl);
+  return mode === "fit_test"
+    ? [0, -(b.max.y - b.min.y + spacing)]
+    : [b.max.x - b.min.x + spacing, 0];
+}
+
+// Joins two binary STLs into one, moving the second by [dx, dy].
+function mergeStl(a, b, [dx, dy]) {
+  const na = stlTriangles(a), nb = stlTriangles(b);
+  const out = new Uint8Array(84 + 50 * (na + nb));
+  // The header must not start with "solid", or some readers take it for ASCII.
+  out.set(new TextEncoder().encode("Token Bumper (outer + inner)"));
+  const dv = new DataView(out.buffer);
+  dv.setUint32(80, na + nb, true);
+  out.set(a.subarray(84, 84 + 50 * na), 84);
+  out.set(b.subarray(84, 84 + 50 * nb), 84 + 50 * na);
+  for (let t = na; t < na + nb; t++) {
+    for (let k = 0; k < 3; k++) {
+      const o = 84 + t * 50 + 12 + k * 12;
+      dv.setFloat32(o, dv.getFloat32(o, true) + dx, true);
+      dv.setFloat32(o + 4, dv.getFloat32(o + 4, true) + dy, true);
+    }
+  }
+  return out;
 }
 
 async function generate() {
@@ -384,8 +444,11 @@ async function generate() {
       if (gen !== state.generation) return; // a newer render started
       results.push({ ...part, stl });
     }
-    showModels(results, mode);
-    showDownloads(results);
+    const [outer, inner] = results;
+    const offset = innerOffset(mode, outer.stl, values.SPACING);
+    const combined = { ...combinedFor(mode, values), stl: mergeStl(outer.stl, inner.stl, offset) };
+    showModels(results, offset);
+    showDownloads(combined, results);
     setStatus("");
   } catch (e) {
     if (gen === state.generation) setStatus(e.message, true);
@@ -394,12 +457,14 @@ async function generate() {
   }
 }
 
-function showDownloads(results) {
+// The combined file comes first and is the only filled button: it's what
+// most people want. The separate files follow as secondary buttons.
+function showDownloads(combined, separate) {
   for (const url of state.downloads) URL.revokeObjectURL(url);
   state.downloads = [];
   const box = document.getElementById("downloads");
   box.replaceChildren();
-  for (const r of results) {
+  for (const r of [combined, ...separate]) {
     const url = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
     state.downloads.push(url);
     const a = document.createElement("a");
@@ -407,6 +472,7 @@ function showDownloads(results) {
     a.download = r.file;
     a.textContent = `Download ${r.label}`;
     a.title = r.file;
+    if (r !== combined) a.className = "secondary";
     box.append(a);
   }
 }
@@ -443,7 +509,7 @@ function cssColor(name) {
   return new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue(name).trim());
 }
 
-function showModels(results, mode) {
+function showModels(results, [dx, dy]) {
   for (const child of [...modelGroup.children]) {
     child.geometry.dispose();
     child.material.dispose();
@@ -463,16 +529,8 @@ function showModels(results, mode) {
     modelGroup.add(meshes[r.key]);
   }
 
-  // Lay the inner part(s) beside the outer: to the right for one bumper,
-  // below for the fit-test rows.
-  const gap = 4;
-  const ob = meshes.outer.geometry.boundingBox;
-  const ib = meshes.inner.geometry.boundingBox;
-  if (mode === "fit_test") {
-    meshes.inner.position.set(ob.min.x - ib.min.x, ob.min.y - ib.max.y - gap, 0);
-  } else {
-    meshes.inner.position.set(ob.max.x - ib.min.x + gap, (ob.min.y + ob.max.y) / 2 - (ib.min.y + ib.max.y) / 2, 0);
-  }
+  // Same layout as the combined download, so the preview shows that file.
+  meshes.inner.position.set(dx, dy, 0);
 
   // Frame the whole group.
   const box = new THREE.Box3().setFromObject(modelGroup);
@@ -527,18 +585,19 @@ function renderGuide() {
     ${
       fit
         ? `<ol>
-            <li>Import both STLs. Each imports as one object, so the inner cups stay in order:
-              <code>${interferences}</code> mm interference, left to right.</li>
-            <li>Both are already lip-down. Don't flip them.</li>
-            <li>Mark the inner cups with a pen before taking them off the plate.</li>
-            <li>Put a token in an outer cup, turn an inner cup over, and press it in with your thumb.</li>
+            <li>Import the fit-test STL. It imports as one object, so the bumpers stay in order. The front row
+              is the inner bumpers: <code>${interferences}</code> mm interference, left to right.</li>
+            <li>Everything is already lip-down. Don't flip anything.</li>
+            <li>Mark the inner bumpers with a pen before taking them off the plate.</li>
+            <li>Put a token in an outer bumper, turn an inner bumper over, and press it in with your thumb.</li>
             <li>Pick the tightest one that goes in flush, holds the token when you push on it through the window,
               and doesn't crack or bulge the outer wall. Use that value as <b>Press fit interference</b>.</li>
           </ol>`
         : `<ol>
-            <li>Import both STLs and add as many copies as you need. Both are already lip-down. Don't flip them.</li>
+            <li>Import the "both bumpers" STL. It imports as one object holding one outer and one inner bumper, so
+              each copy you add is a pair for one token. Both are already lip-down. Don't flip them.</li>
             <li>Slice and print.</li>
-            <li>Drop a token into each outer cup. Turn an inner cup over (chamfered skirt down) and press it in
+            <li>Drop a token into each outer bumper. Turn an inner bumper over (chamfered skirt down) and press it in
               until it's flush with the rim.</li>
           </ol>
           <p>If the fit is too loose or too tight on your printer, run the <b>Fit test</b> first.</p>`
