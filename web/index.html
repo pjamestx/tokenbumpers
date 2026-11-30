@@ -31,6 +31,14 @@
         <label><input type="radio" name="mode" value="fit_test"> Fit test</label>
       </div>
       <p class="mode-help" id="mode-help"></p>
+      <div class="level-row">
+        <span class="level-label" id="level-label">Settings</span>
+        <div class="level" role="radiogroup" aria-labelledby="level-label">
+          <label><input type="radio" name="level" value="basic" checked> Basic</label>
+          <label><input type="radio" name="level" value="advanced"> Advanced</label>
+        </div>
+      </div>
+      <p class="level-note" id="level-note" hidden></p>
       <form id="params" autocomplete="off"></form>
       <div class="actions">
         <button type="button" id="generate" class="primary">Generate</button>
@@ -47,7 +55,7 @@
       <div class="downloads" id="downloads"></div>
 
       <details class="guide" open>
-        <summary>Slicer settings &amp; assembly (Bambu Studio)</summary>
+        <summary>How to print (Bambu Studio)</summary>
         <div id="guide"></div>
       </details>
     </section>

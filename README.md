@@ -78,8 +78,15 @@ Make design changes in `bumper.scad` first, then mirror them in `bumper.py`.
 ### Website (`web/`)
 
 A single page: a form built from `bumper.scad`'s customizer annotations, a
-3D preview, downloads, a fit-test mode, and Bambu Studio settings filled in
-from your values.
+3D preview, downloads, a fit-test mode, and printing steps filled in from
+your values.
+
+- **Basic mode (the default)** shows only the token's size, the nozzle and
+  the press-fit interference. Picking a nozzle fills in Bambu Studio's stock
+  line width and layer heights (`NOZZLE_PRESETS` in `web/app.js`).
+- **Advanced mode** shows every parameter. If any hidden setting differs
+  from what Basic would use, Basic mode says so.
+- **`BASIC_FIELDS`** in `web/app.js` lists what Basic shows.
 
 The main download is a **3MF for Bambu Studio** (`web/threemf.js`). It holds
 both bumpers as one object, laid out like `bumper.scad`'s *Both bumpers*

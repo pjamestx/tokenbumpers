@@ -29,6 +29,33 @@ const SHOW_WHEN = {
   FIT_TEST_INTERFERENCES: (v, mode) => mode === "fit_test",
 };
 
+// Basic mode shows only these. Everything else is under Advanced.
+const BASIC_FIELDS = new Set([
+  "TOKEN_SHAPE",
+  "TOKEN_HEIGHT",
+  "TOKEN_DIAMETER",
+  "TOKEN_LENGTH",
+  "TOKEN_WIDTH",
+  "TOKEN_CORNER_RADIUS",
+  "NOZZLE_SIZE",
+  "PRESS_FIT_INTERFERENCE",
+]);
+
+// Bambu Studio's stock values for each nozzle. Picking a nozzle fills these
+// in; they can still be changed under Advanced.
+const NOZZLE_PRESETS = {
+  0.2: { LINE_WIDTH: 0.22, LAYER_HEIGHT: 0.1, FIRST_LAYER_HEIGHT: 0.1 },
+  0.4: { LINE_WIDTH: 0.42, LAYER_HEIGHT: 0.2, FIRST_LAYER_HEIGHT: 0.2 },
+  0.6: { LINE_WIDTH: 0.62, LAYER_HEIGHT: 0.3, FIRST_LAYER_HEIGHT: 0.3 },
+  0.8: { LINE_WIDTH: 0.82, LAYER_HEIGHT: 0.4, FIRST_LAYER_HEIGHT: 0.4 },
+};
+
+// Help text the site shows instead of the .scad's, where the site behaves differently.
+const SITE_HELP = {
+  NOZZLE_SIZE:
+    "Your printer's nozzle. Fills in Bambu Studio's stock line width and layer heights for it (adjustable under Advanced).",
+};
+
 const MODE_HELP = {
   bumper:
     "Generates an outer bumper and an inner bumper. Print both, drop the token into the outer bumper, then press the inner bumper in until it's flush.",
@@ -108,6 +135,7 @@ const state = {
   params: new Map(), // name -> param
   values: {},
   mode: "bumper",
+  level: "basic", // "basic" or "advanced"
   generation: 0,
   downloads: [],
 };
@@ -123,6 +151,7 @@ function loadSaved() {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
     if (!saved) return;
     if (saved.mode === "bumper" || saved.mode === "fit_test") state.mode = saved.mode;
+    if (saved.level === "basic" || saved.level === "advanced") state.level = saved.level;
     for (const [name, value] of Object.entries(saved.values ?? {})) {
       const p = state.params.get(name);
       if (!p) continue;
@@ -140,7 +169,7 @@ function loadSaved() {
 
 function save() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode: state.mode, values: state.values }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode: state.mode, level: state.level, values: state.values }));
   } catch {
     // Ignore: saving is a convenience only.
   }
@@ -219,13 +248,14 @@ function buildField(p) {
   input.id = id;
   input.name = p.name;
   let help = null;
-  if (p.help) {
+  const helpText = SITE_HELP[p.name] ?? p.help;
+  if (helpText) {
     const helpId = `${id}-help`;
     input.setAttribute("aria-describedby", helpId);
     help = document.createElement("span");
     help.className = "help";
     help.id = helpId;
-    help.textContent = p.help;
+    help.textContent = helpText;
   }
 
   if (p.type === "bool") {
@@ -247,16 +277,80 @@ function onFieldChange(p, input) {
   else if (p.type === "vector")
     state.values[p.name] = input.value.split(",").map((s) => s.trim()).filter(Boolean).map(Number);
   else state.values[p.name] = input.value;
+  if (p.name === "NOZZLE_SIZE") applyNozzlePreset();
   updateVisibility();
   scheduleRender();
 }
 
+// Sets a value and updates its input to match.
+function setValue(name, value) {
+  state.values[name] = value;
+  const input = form.querySelector(`[name="${name}"]`);
+  if (!input) return;
+  if (input.type === "checkbox") input.checked = value;
+  else input.value = Array.isArray(value) ? value.join(", ") : String(value);
+}
+
+function applyNozzlePreset() {
+  const preset = NOZZLE_PRESETS[state.values.NOZZLE_SIZE];
+  if (preset) for (const [name, value] of Object.entries(preset)) setValue(name, value);
+}
+
+// Whether a field applies right now (round vs rect token, bumper vs fit test).
+function isRelevant(name) {
+  const rule = SHOW_WHEN[name];
+  return rule ? rule(state.values, state.mode) : true;
+}
+
+// Advanced settings that differ from what Basic mode would use: the .scad
+// default, or for the printer fields, the stock preset for the chosen nozzle.
+function changedAdvancedSettings() {
+  const preset = NOZZLE_PRESETS[state.values.NOZZLE_SIZE] ?? {};
+  const changed = [];
+  for (const p of state.params.values()) {
+    if (SITE_CONTROLLED.has(p.name) || BASIC_FIELDS.has(p.name) || !isRelevant(p.name)) continue;
+    const expected = p.name in preset ? preset[p.name] : p.default;
+    const value = state.values[p.name];
+    const same =
+      typeof expected === "number" ? Math.abs(value - expected) < 1e-9 : JSON.stringify(value) === JSON.stringify(expected);
+    if (!same) changed.push(prettyName(p.name));
+  }
+  return changed;
+}
+
 function updateVisibility() {
+  const basic = state.level === "basic";
   for (const el of form.querySelectorAll(".field")) {
-    const rule = SHOW_WHEN[el.dataset.name];
-    el.classList.toggle("hidden", rule ? !rule(state.values, state.mode) : false);
+    const name = el.dataset.name;
+    el.classList.toggle("hidden", !isRelevant(name) || (basic && !BASIC_FIELDS.has(name)));
+  }
+  for (const fs of form.querySelectorAll("fieldset")) {
+    fs.hidden = !fs.querySelector(".field:not(.hidden)");
   }
   document.getElementById("mode-help").textContent = MODE_HELP[state.mode];
+
+  // In Basic mode, say so if hidden settings have been changed.
+  const note = document.getElementById("level-note");
+  const changed = basic ? changedAdvancedSettings() : [];
+  note.hidden = !changed.length;
+  if (changed.length) {
+    const n = changed.length;
+    note.replaceChildren(
+      `${n} advanced setting${n === 1 ? " is" : "s are"} changed from the defaults (${changed.join(", ")}). `,
+    );
+    const show = document.createElement("button");
+    show.type = "button";
+    show.textContent = "Show";
+    show.addEventListener("click", () => setLevel("advanced"));
+    note.append(show);
+  }
+}
+
+function setLevel(level) {
+  state.level = level;
+  document.querySelector(`input[name="level"][value="${level}"]`).checked = true;
+  updateVisibility();
+  save();
 }
 
 // ---------------------------------------------------------------------------
@@ -643,35 +737,47 @@ function renderGuide() {
   const interferences = Array.isArray(v.FIT_TEST_INTERFERENCES) ? v.FIT_TEST_INTERFERENCES.join(", ") : "";
   const profile = PROFILES[v.NOZZLE_SIZE];
 
+  const firstLayerCheck = `check <b>Quality → Initial layer height</b> is <code>${fmt(v.FIRST_LAYER_HEIGHT)}</code>`;
+  // The guide is redrawn on every change; keep the STL section open if it was.
+  const stlOpen = document.querySelector("#guide details")?.open ? " open" : "";
   document.getElementById("guide").innerHTML = `
-    <h3>With the 3MF (recommended)</h3>
-    <p>The bumper's print settings are attached to the object (the settings icon in Bambu Studio's object
-    list): layer height <code>${fmt(v.LAYER_HEIGHT)}</code>, wall line width <code>${fmt(v.LINE_WIDTH)}</code>,
-    99 Arachne walls printed outer/inner, concentric patterns, no supports. They stay if you switch printers.
-    Only the <b>initial layer height</b> can't be attached to an object.</p>
+    <ol>
+      ${
+        profile
+          ? `<li>Download the 3MF and open it in Bambu Studio (<b>File → Open Project</b>, or drag it in).
+              It's set up for a ${profile.printer}, with every setting in place.</li>
+            <li>Different printer? Switch to it after opening. The bumper's settings are attached to the object,
+              so they stay. Then ${firstLayerCheck}.</li>`
+          : `<li>Download the 3MF and open it in Bambu Studio (<b>File → Open Project</b>, or drag it in) with
+              your printer selected. Bambu Studio says the file was <i>generated by old Bambu Studio</i> and is
+              <i>loading geometry data only</i>. That's expected: the bumper's settings are attached to the
+              object and still load.</li>
+            <li>Then ${firstLayerCheck}. It's the one setting that can't be attached to the object.</li>`
+      }
+      <li>Slice and print. ${fit ? "Everything is" : "Both pieces are"} already lip-down, so don't flip anything.</li>
+    </ol>
+    <h3>${fit ? "Running the fit test" : "Assembly"}</h3>
     ${
-      profile
+      fit
         ? `<ol>
-            <li>Open it in Bambu Studio (<b>File → Open Project</b>, or drag it in). It opens as a complete
-              project for a ${profile.printer}, initial layer height <code>${fmt(v.FIRST_LAYER_HEIGHT)}</code>
-              included. If that's your printer, slice and print.</li>
-            <li>Different printer? Switch to it after opening. The bumper settings stay. Then check
-              <b>Quality → Initial layer height</b> is <code>${fmt(v.FIRST_LAYER_HEIGHT)}</code>.</li>
+            <li>The front row is the inner bumpers: <code>${interferences}</code> mm interference, left to right.
+              Mark them with a pen before taking them off the plate.</li>
+            <li>Put a token in an outer bumper, turn an inner bumper over, and press it in with your thumb.</li>
+            <li>Pick the tightest one that goes in flush, holds the token when you push on it through the window,
+              and doesn't crack or bulge the outer wall. Use that value as <b>Press fit interference</b>.</li>
           </ol>`
         : `<ol>
-            <li>Open it in Bambu Studio (<b>File → Open Project</b>, or drag it in), with your own printer
-              selected. There's no printer profile for a ${fmt(v.NOZZLE_SIZE)} nozzle in the file, so Bambu
-              Studio says it was <i>generated by old Bambu Studio</i> and is <i>loading geometry data only</i>.
-              That's expected: it keeps your printer profile, and the bumper settings still load.</li>
-            <li>Check <b>Quality → Initial layer height</b> is <code>${fmt(v.FIRST_LAYER_HEIGHT)}</code>.
-              Bambu's stock profiles use 0.1 mm for a 0.2 mm nozzle and 0.2 mm for a 0.4 mm nozzle. If yours
-              differs, change it, or change <b>First layer height</b> above to match.</li>
-          </ol>`
+            <li>Each copy you add in Bambu Studio is a pair (one outer, one inner bumper) for one token.</li>
+            <li>Drop a token into the outer bumper. Turn the inner bumper over (chamfered skirt down) and press it
+              in until it's flush with the rim.</li>
+          </ol>
+          <p>Too loose or too tight on your printer? Run the <b>Fit test</b> first.</p>`
     }
-    <h3>With the STLs</h3>
-    <p>Set these yourself. They must match what you entered, or the slicer won't print the walls and lips
-    the way the model expects. Save them once as a process preset (e.g. <code>Token Bumper</code>).</p>
-    <ul>
+    <details${stlOpen}>
+      <summary>Using the STLs instead?</summary>
+      <p>Set these in your slicer yourself. They must match the settings above, or the slicer won't print the
+      walls and lips the way the model expects. Save them once as a process preset (e.g. <code>Token Bumper</code>).</p>
+      <ul>
       <li><b>Quality → Layer height:</b> <code>${fmt(v.LAYER_HEIGHT)}</code></li>
       <li><b>Quality → Initial layer height:</b> <code>${fmt(v.FIRST_LAYER_HEIGHT)}</code></li>
       <li><b>Quality → Line width → Outer wall and Inner wall:</b> <code>${fmt(v.LINE_WIDTH)}</code>
@@ -682,28 +788,10 @@ function renderGuide() {
       <li><b>Strength → Top surface / Bottom surface / Internal solid infill pattern:</b> Concentric</li>
       <li><b>Support:</b> off (neither part has overhangs)</li>
       <li>Don't use adaptive or variable layer height.</li>
-    </ul>
-    <h3>${fit ? "Running the fit test" : "Printing and assembly"}</h3>
-    ${
-      fit
-        ? `<ol>
-            <li>Open the 3MF (or import the full fit-test STL). It's one object, so the bumpers stay in order.
-              The front row is the inner bumpers: <code>${interferences}</code> mm interference, left to right.</li>
-            <li>Everything is already lip-down. Don't flip anything.</li>
-            <li>Mark the inner bumpers with a pen before taking them off the plate.</li>
-            <li>Put a token in an outer bumper, turn an inner bumper over, and press it in with your thumb.</li>
-            <li>Pick the tightest one that goes in flush, holds the token when you push on it through the window,
-              and doesn't crack or bulge the outer wall. Use that value as <b>Press fit interference</b>.</li>
-          </ol>`
-        : `<ol>
-            <li>Open the 3MF (or import the "both bumpers" STL). It's one object holding one outer and one inner
-              bumper, so each copy you add is a pair for one token. Both are already lip-down. Don't flip them.</li>
-            <li>Slice and print.</li>
-            <li>Drop a token into each outer bumper. Turn an inner bumper over (chamfered skirt down) and press it in
-              until it's flush with the rim.</li>
-          </ol>
-          <p>If the fit is too loose or too tight on your printer, run the <b>Fit test</b> first.</p>`
-    }`;
+      </ul>
+      <p>Import the combined STL (${fit ? "full fit test" : "both bumpers"}) so the pieces stay together as one
+      object.</p>
+    </details>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -716,6 +804,9 @@ for (const radio of document.querySelectorAll('input[name="mode"]')) {
     updateVisibility();
     scheduleRender();
   });
+}
+for (const radio of document.querySelectorAll('input[name="level"]')) {
+  radio.addEventListener("change", () => setLevel(radio.value));
 }
 generateBtn.addEventListener("click", generate);
 document.getElementById("reset").addEventListener("click", () => {
@@ -739,6 +830,7 @@ async function start() {
   state.values = defaults();
   loadSaved();
   document.querySelector(`input[name="mode"][value="${state.mode}"]`).checked = true;
+  document.querySelector(`input[name="level"][value="${state.level}"]`).checked = true;
   buildForm();
   renderGuide();
   generate();
